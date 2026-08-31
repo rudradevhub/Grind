@@ -1,0 +1,108 @@
+<!--
+  Grind — "Confirm your email" template.
+
+  Paste into: Supabase Dashboard > Authentication > Emails > Confirm signup.
+  Keep {{ .ConfirmationURL }} exactly as written; Supabase substitutes it.
+
+  Written for email clients, not browsers, which is why it looks unlike the rest
+  of the codebase:
+    * Tables for layout. Outlook still uses Word's rendering engine and drops
+      flexbox and grid entirely.
+    * Every style inlined. Gmail strips <style> blocks in many contexts.
+    * No SVG and no web fonts. Gmail removes both, so the mark is drawn with a
+      bordered, rounded table cell and the type falls back to a system stack.
+    * A visible plain-text URL under the button, because a surprising number of
+      clients render buttons unreliably and a dead-end email is worse than an
+      ugly one.
+-->
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+       style="background-color:#fafaf9;margin:0;padding:0;width:100%;">
+  <tr>
+    <td align="center" style="padding:40px 16px;">
+
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+             style="max-width:480px;width:100%;">
+
+        <!-- Mark -->
+        <tr>
+          <td align="center" style="padding-bottom:28px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="width:34px;height:34px;border:3px solid #1c1917;border-radius:50%;
+                           border-right-color:#d6d3d1;border-bottom-color:#d6d3d1;font-size:0;line-height:0;">&nbsp;</td>
+                <td style="padding-left:10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                           font-size:19px;font-weight:600;color:#1c1917;letter-spacing:-0.02em;">Grind</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Card -->
+        <tr>
+          <td style="background-color:#ffffff;border:1px solid #e7e5e4;border-radius:16px;padding:36px 32px;">
+
+            <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                      font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#a8a29e;">
+              Step one of one
+            </p>
+
+            <h1 style="margin:0 0 14px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                       font-size:27px;line-height:1.2;font-weight:600;letter-spacing:-0.02em;color:#1c1917;">
+              Let&rsquo;s build your system.
+            </h1>
+
+            <p style="margin:0 0 26px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                      font-size:16px;line-height:1.6;color:#57534e;">
+              One tap and your account is live. Grind keeps your habits, water, focus and journal
+              in one place &mdash; so you can tell how the day is going in about three seconds.
+            </p>
+
+            <!-- Button. The bulletproof pattern: a table cell, not an <a> with padding. -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+              <tr>
+                <td align="center" style="background-color:#1c1917;border-radius:12px;">
+                  <a href="{{ .ConfirmationURL }}"
+                     style="display:block;padding:15px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                            font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;letter-spacing:-0.01em;">
+                    Confirm and start
+                  </a>
+                </td>
+              </tr>
+            </table>
+
+            <!-- What they are walking into. Sets the tone before first launch. -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+                   style="margin-top:30px;border-top:1px solid #e7e5e4;padding-top:24px;">
+              <tr>
+                <td style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                           font-size:14px;line-height:1.7;color:#57534e;">
+                  <strong style="color:#1c1917;">Pick from a library</strong> &mdash; no blank canvas, no setup rabbit hole.<br>
+                  <strong style="color:#1c1917;">Rest days that don&rsquo;t punish you</strong> &mdash; a day off never breaks a streak.<br>
+                  <strong style="color:#1c1917;">Focus grows a tree</strong> &mdash; every session you finish adds to it.
+                </td>
+              </tr>
+            </table>
+
+          </td>
+        </tr>
+
+        <!-- Fallback link + footer -->
+        <tr>
+          <td style="padding:24px 8px 0;">
+            <p style="margin:0 0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                      font-size:12px;line-height:1.6;color:#a8a29e;">
+              If the button does not work, paste this into your browser:<br>
+              <span style="color:#57534e;word-break:break-all;">{{ .ConfirmationURL }}</span>
+            </p>
+            <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                      font-size:12px;line-height:1.6;color:#a8a29e;">
+              You received this because someone signed up for Grind with this address.
+              If that was not you, ignore this email &mdash; no account is created until the link is opened.
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td>
+  </tr>
+</table>

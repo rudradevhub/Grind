@@ -6,13 +6,15 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, Segmented, Stat } from '@/components/ui/Bits';
-import { Ring } from '@/components/ui/Progress';
+import { Bar, Ring } from '@/components/ui/Progress';
+import { Tree } from '@/components/growth/Tree';
+import { growthMessage } from '@/lib/domain/growth';
 import { Sheet } from '@/components/ui/Sheet';
 import { Input } from '@/components/ui/Field';
 import { cn } from '@/lib/cn';
 import { useActions } from '@/lib/store/actions';
 import { useStore } from '@/lib/store/DataProvider';
-import { useToday } from '@/lib/store/hooks';
+import { useGrowth, useToday } from '@/lib/store/hooks';
 import { formatClock, formatDuration, lastNDays } from '@/lib/domain/dates';
 import type { FocusCategory } from '@/lib/types';
 
@@ -64,6 +66,7 @@ export function FocusScreen() {
   const actions = useActions();
   const { data } = useStore();
   const today = useToday();
+  const growth = useGrowth();
 
   const [state, setState] = useState<Persisted>(INITIAL);
   const [now, setNow] = useState(() => Date.now());
@@ -317,12 +320,43 @@ export function FocusScreen() {
         ) : null}
       </Card>
 
-      <div className="grid grid-cols-3 gap-3 mt-4">
+      {/* ---- The grove ---- */}
+      <Card className="mt-4 p-5 sm:p-6 overflow-hidden">
+        <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-7">
+          <Tree growth={growth} size={168} className="shrink-0" />
+
+          <div className="min-w-0 grow text-center sm:text-left">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+              Your grove
+            </p>
+            <h2 className="text-[22px] font-semibold tracking-tight mt-1">{growth.stage.name}</h2>
+            <p className="text-[14px] text-ink-2 mt-1.5 leading-relaxed">{growth.stage.note}</p>
+
+            {growth.next ? (
+              <div className="mt-4">
+                <div className="flex items-baseline justify-between text-[12.5px] text-ink-3 tnum mb-1.5">
+                  <span>{growth.stage.name}</span>
+                  <span>{growth.next.name}</span>
+                </div>
+                <Bar value={growth.progressToNext} tone="success" />
+                <p className="text-[13px] text-ink-2 mt-2">{growthMessage(growth)}</p>
+              </div>
+            ) : (
+              <p className="text-[13px] text-success mt-3 font-medium">{growthMessage(growth)}</p>
+            )}
+
+            <div className="flex flex-wrap justify-center sm:justify-start gap-x-6 gap-y-2 mt-5 pt-4 border-t border-line">
+              <Stat value={formatDuration(growth.totalMinutes * 60)} label="Total focus" />
+              <Stat value={formatDuration(weekMinutes * 60)} label="Last 7 days" />
+              <Stat value={growth.activeDays} label="Days focused" />
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-2 gap-3 mt-3">
         <Card inset>
           <Stat value={formatDuration(todayMinutes * 60)} label="Today" />
-        </Card>
-        <Card inset>
-          <Stat value={formatDuration(weekMinutes * 60)} label="Last 7 days" />
         </Card>
         <Card inset>
           <Stat value={todaySessions.length} label="Sessions today" />

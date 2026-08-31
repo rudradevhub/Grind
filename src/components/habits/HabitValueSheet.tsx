@@ -8,16 +8,37 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Field';
 import { Bar } from '@/components/ui/Progress';
 import { HabitIcon } from '@/components/ui/HabitIcon';
+import { GratitudeFields } from '@/components/journal/GratitudeFields';
 import { cn } from '@/lib/cn';
 import { useActions } from '@/lib/store/actions';
 import {
   formatHabitTarget,
   formatHabitValue,
+  isTrackerOnly,
   stepValue,
   type HabitDayState,
 } from '@/lib/domain/habits';
 import type { StreakResult } from '@/lib/domain/streaks';
 import type { ISODate } from '@/lib/types';
+
+/**
+ * Owns the single habit sheet for a screen.
+ *
+ * Tracks which habit is open by *id* rather than holding the state object, so
+ * the sheet keeps re-reading live data as the user edits: tapping "+250ml"
+ * inside the sheet has to move the number in the sheet itself, which a captured
+ * snapshot could not do.
+ */
+export function useHabitSheet(states: readonly HabitDayState[]) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openState = openId ? (states.find((s) => s.habit.id === openId) ?? null) : null;
+
+  return {
+    openState,
+    onOpen: (state: HabitDayState) => setOpenId(state.habit.id),
+    onClose: () => setOpenId(null),
+  };
+}
 
 /**
  * The full editor for one habit-day: log a value, mark it kept or broken, or
@@ -52,6 +73,7 @@ export function HabitValueSheet({
   const step = stepValue(habit);
   const current = value ?? 0;
   const derived = Boolean(habit.special_kind);
+  const trackerOnly = isTrackerOnly(habit);
 
   function commit(next: number | null) {
     actions.setHabitValue(habit, date, next);
@@ -102,7 +124,7 @@ export function HabitValueSheet({
         ) : null}
       </div>
 
-      {derived ? (
+      {derived && !trackerOnly ? (
         <p className="text-[13px] text-ink-2 bg-surface-2 rounded-ctl px-3.5 py-3 mt-4 leading-relaxed">
           This habit fills itself in from your{' '}
           <DerivedLink kind={habit.special_kind} onNavigate={onClose} />. You can still type a
@@ -110,7 +132,15 @@ export function HabitValueSheet({
         </p>
       ) : null}
 
-      {isQuantity ? (
+      {trackerOnly ? (
+        <div className="mt-4">
+          <GratitudeFields date={date} autoFocusFirst />
+          <p className="text-[12.5px] text-ink-3 mt-3 leading-relaxed">
+            This one completes itself once all three are written. There is no way to
+            tick it without writing them &mdash; that is the point.
+          </p>
+        </div>
+      ) : isQuantity ? (
         <div className="mt-4 space-y-4">
           <div className="flex items-center gap-2">
             <button

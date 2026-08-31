@@ -15,7 +15,7 @@ import type {
   ISODate,
   Task,
 } from '@/lib/types';
-import { indexEntries, type DerivedTotals } from './habits';
+import { indexEntries, isTrackerOnly, type DerivedTotals } from './habits';
 
 export interface DerivedIndex {
   entriesByKey: Map<string, HabitEntry>;
@@ -119,9 +119,11 @@ export function valueResolverFor(
   if (!habit.special_kind) return undefined;
   const series = derivedSeries(index, habit.special_kind);
   const rounded = habit.special_kind === 'focus';
+  const trackerOnly = isTrackerOnly(habit);
   return (date: ISODate) => {
     const raw = series.get(date) ?? 0;
     const tracked = rounded ? Math.round(raw) : raw;
+    if (trackerOnly) return tracked > 0 ? tracked : null;
     const manual = index.entriesByKey.get(`${habit.id}|${date}`)?.value ?? null;
     if (tracked <= 0 && manual === null) return null;
     return Math.max(tracked, manual ?? 0);

@@ -6,6 +6,7 @@ import { BookOpen, ChevronLeft, ChevronRight, Droplets, NotebookPen, Timer } fro
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { HabitRow } from '@/components/habits/HabitRow';
+import { HabitValueSheet, useHabitSheet } from '@/components/habits/HabitValueSheet';
 import { JournalCard } from '@/components/journal/JournalCard';
 import { Ring } from '@/components/ui/Progress';
 import { Badge } from '@/components/ui/Bits';
@@ -72,6 +73,7 @@ export function CalendarScreen() {
 
   const day = useMemo(() => summariseDay(data, index, selected, ctx), [data, index, selected, ctx]);
   const isFuture = selected > today;
+  const sheet = useHabitSheet(day.states);
 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8">
@@ -231,6 +233,7 @@ export function CalendarScreen() {
                     date={selected}
                     streak={streaks.get(state.habit.id)}
                     readOnly={isFuture}
+                    onOpen={sheet.onOpen}
                   />
                 ))
               )}
@@ -252,6 +255,18 @@ export function CalendarScreen() {
       </div>
 
       <div className="h-8" />
+
+      {sheet.openState ? (
+        <HabitValueSheet
+          open
+          onClose={sheet.onClose}
+          state={sheet.openState}
+          date={selected}
+          {...(streaks.get(sheet.openState.habit.id)
+            ? { streak: streaks.get(sheet.openState.habit.id)! }
+            : {})}
+        />
+      ) : null}
     </div>
   );
 }

@@ -347,6 +347,21 @@ export type DerivedTotals = Partial<Record<DerivedKind, number>>;
  * and then typing 25 because you also read offline should show 25, and neither
  * source is ever silently discarded.
  */
+/**
+ * Trackers whose habit CANNOT be satisfied by typing a number.
+ *
+ * Gratitude is the whole point of the exercise: the value of the habit is the
+ * writing, so accepting a typed "3" would let the user tick it without doing
+ * the thing. Water, reading and focus are different — you can genuinely drink
+ * or read away from the app, so a manual figure there is a legitimate record
+ * rather than a way around the work.
+ */
+export const TRACKER_ONLY_KINDS: readonly DerivedKind[] = ['gratitude'];
+
+export function isTrackerOnly(habit: Habit): boolean {
+  return Boolean(habit.special_kind && TRACKER_ONLY_KINDS.includes(habit.special_kind));
+}
+
 export function resolveDerivedValue(
   habit: Habit,
   entry: HabitEntry | null,
@@ -354,6 +369,9 @@ export function resolveDerivedValue(
 ): number | null {
   if (!habit.special_kind) return entry?.value ?? null;
   const fromTracker = derived[habit.special_kind] ?? 0;
+
+  if (isTrackerOnly(habit)) return fromTracker > 0 ? fromTracker : null;
+
   const manual = entry?.value ?? null;
   if (fromTracker <= 0 && manual === null) return null;
   return Math.max(fromTracker, manual ?? 0);

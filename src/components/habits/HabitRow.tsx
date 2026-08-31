@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Flame, Minus, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { HabitIcon } from '@/components/ui/HabitIcon';
-import { HabitValueSheet } from './HabitValueSheet';
 import { formatHabitValue, formatProgressPair, stepValue, weeklyProgress, type HabitDayState } from '@/lib/domain/habits';
 import type { StreakResult } from '@/lib/domain/streaks';
 import { useActions } from '@/lib/store/actions';
@@ -24,17 +23,25 @@ export function HabitRow({
   date,
   streak,
   readOnly = false,
+  onOpen,
 }: {
   state: HabitDayState;
   date: ISODate;
   streak?: StreakResult | undefined;
   readOnly?: boolean;
+  /**
+   * Opens the detail sheet. The sheet is owned by the screen, not the row:
+   * rendering one <dialog> per habit meant fourteen modals in the DOM at once,
+   * which is both wasteful on a phone and the reason several scroll locks could
+   * end up fighting each other.
+   */
+  onOpen: (state: HabitDayState) => void;
 }) {
   const actions = useActions();
   const { data } = useStore();
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [justCompleted, setJustCompleted] = useState(false);
   const previousStatus = useRef(state.status);
+  const setSheetOpen = () => onOpen(state);
 
   const { habit, status, value } = state;
   const isQuantity = habit.kind === 'quantity';
@@ -77,8 +84,7 @@ export function HabitRow({
   const showStreak = (streak?.current ?? 0) >= 2 && !skipped;
 
   return (
-    <>
-      <div
+    <div
         className={cn(
           'group relative flex items-center gap-3 pl-3.5 pr-2 py-2.5 min-h-[60px]',
           'border-b border-line last:border-b-0',
@@ -90,10 +96,10 @@ export function HabitRow({
         <button
           type="button"
           disabled={readOnly}
-          onClick={() => (isQuantity ? setSheetOpen(true) : actions.toggleHabit(habit, date, done))}
+          onClick={() => (isQuantity ? setSheetOpen() : actions.toggleHabit(habit, date, done))}
           onContextMenu={(e) => {
             e.preventDefault();
-            setSheetOpen(true);
+            setSheetOpen();
           }}
           className="absolute inset-0 rounded-[10px] disabled:cursor-default"
           aria-label={
@@ -143,7 +149,7 @@ export function HabitRow({
           <button
             type="button"
             disabled={readOnly}
-            onClick={() => (isQuantity ? setSheetOpen(true) : actions.toggleHabit(habit, date, done))}
+            onClick={() => (isQuantity ? setSheetOpen() : actions.toggleHabit(habit, date, done))}
             aria-label={done ? `Mark ${habit.name} as not done` : `Complete ${habit.name}`}
             aria-pressed={done}
             className={cn(
@@ -174,16 +180,7 @@ export function HabitRow({
             </span>
           </button>
         </span>
-      </div>
-
-      <HabitValueSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        state={state}
-        date={date}
-        {...(streak ? { streak } : {})}
-      />
-    </>
+    </div>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { releaseAllScrollLocks } from '@/lib/scrollLock';
 
 /**
  * The last line of defence against a blank screen.
@@ -18,6 +19,9 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
+    // A crash can happen between a dialog opening and its cleanup running,
+    // which would leave the page unscrollable behind this screen.
+    releaseAllScrollLocks();
     // Kept as console output on purpose: wiring a third-party error reporter
     // would send this user's data off-device without them agreeing to it.
     console.error('Unhandled application error:', error);

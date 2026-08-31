@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bell, Download, LogOut, Monitor, Moon, Sun, TriangleAlert } from 'lucide-react';
+import { Bell, ChevronRight, Download, LogOut, Monitor, Moon, Sun, TriangleAlert } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Segmented, Switch } from '@/components/ui/Bits';
 import { Sheet, ConfirmSheet } from '@/components/ui/Sheet';
+import { VacationSheet } from '@/components/settings/VacationSheet';
 import { useToast } from '@/components/ui/Toast';
 import { useStore } from '@/lib/store/DataProvider';
 import { useActions } from '@/lib/store/actions';
@@ -55,6 +56,7 @@ export function SettingsScreen() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [vacationOpen, setVacationOpen] = useState(false);
   const [notifState, setNotifState] = useState<NotificationPermission | 'unsupported'>('default');
 
   const profile = data.profile;
@@ -101,6 +103,13 @@ export function SettingsScreen() {
   }
 
   const vacationOn = Boolean(profile?.vacation_until && profile.vacation_until >= today);
+  const paused = data.habits.filter((h) => h.is_paused && !h.is_archived);
+  const pausedCount = paused.length;
+
+  function resumeAll() {
+    for (const habit of paused) actions.updateHabit(habit, { is_paused: false });
+    toast.success('Everything is running again.');
+  }
 
   return (
     <div className="mx-auto w-full max-w-[720px] px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8">
@@ -199,29 +208,47 @@ export function SettingsScreen() {
           />
 
           <div className="pt-4 border-t border-line">
-            <Switch
-              id="vacation"
-              checked={vacationOn}
-              onChange={(next) =>
-                actions.updateProfile({ vacation_until: next ? addDays(today, 7) : null })
-              }
-              label="Vacation mode"
-              description="Every habit counts as a rest day. Streaks are preserved and nothing is marked missed."
-            />
             {vacationOn ? (
-              <div className="mt-3 pl-0">
-                <Field label="On until">
-                  {({ id }) => (
-                    <Input
-                      id={id}
-                      type="date"
-                      value={profile?.vacation_until ?? ''}
-                      min={today}
-                      onChange={(e) => actions.updateProfile({ vacation_until: e.target.value || null })}
-                      className="tnum"
-                    />
-                  )}
-                </Field>
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[15px]">Vacation mode is on</p>
+                  <p className="text-[13px] text-ink-2 mt-0.5">
+                    Every habit counts as a rest day until {profile?.vacation_until}.
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => actions.updateProfile({ vacation_until: null })}
+                >
+                  End now
+                </Button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setVacationOpen(true)}
+                className="w-full text-left flex items-start justify-between gap-4 press"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[15px]">Taking a break</span>
+                  <span className="block text-[13px] text-ink-2 mt-0.5 leading-relaxed">
+                    Pause a few habits, or switch everything off for a while. Streaks survive
+                    either way.
+                  </span>
+                </span>
+                <ChevronRight aria-hidden className="size-[18px] text-ink-3 shrink-0 mt-1" />
+              </button>
+            )}
+
+            {pausedCount > 0 ? (
+              <div className="flex items-center justify-between gap-4 mt-4 pt-4 border-t border-line">
+                <p className="text-[14px] text-ink-2">
+                  {pausedCount} habit{pausedCount === 1 ? ' is' : 's are'} paused.
+                </p>
+                <Button variant="secondary" size="sm" onClick={resumeAll}>
+                  Resume all
+                </Button>
               </div>
             ) : null}
           </div>
@@ -313,6 +340,7 @@ export function SettingsScreen() {
       <ChangePasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <ChangeEmailSheet open={emailOpen} onClose={() => setEmailOpen(false)} current={email} />
       <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />
+      <VacationSheet open={vacationOpen} onClose={() => setVacationOpen(false)} />
     </div>
   );
 }

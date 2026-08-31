@@ -51,10 +51,20 @@ const MAX_SCAN_DAYS = 400;
 
 function scanStart(habit: Habit, opts: StreakOptions): ISODate {
   const floor = addDays(opts.today, -MAX_SCAN_DAYS);
-  const created = toISODate(new Date(habit.created_at));
+  // A row created optimistically may not carry a server timestamp yet, and an
+  // unparseable one would otherwise become "NaN-NaN-NaN" and throw further down.
+  // Falling back to the scan floor is always safe: it can only widen the window.
+  const created = safeISODate(habit.created_at) ?? floor;
   const explicit = opts.since;
   const candidate = explicit && explicit > created ? explicit : created;
   return candidate > floor ? candidate : floor;
+}
+
+/** Parses a timestamp to a local ISO date, or null if it is not a real date. */
+function safeISODate(value: string | null | undefined): ISODate | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : toISODate(date);
 }
 
 function dayValue(habit: Habit, date: ISODate, opts: StreakOptions): number | null {

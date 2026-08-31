@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/Field';
 import { cn } from '@/lib/cn';
 import { useActions } from '@/lib/store/actions';
 import { useStore } from '@/lib/store/DataProvider';
+import { GratitudeFields } from './GratitudeFields';
 import type { ISODate } from '@/lib/types';
 
 const MOODS = ['Rough', 'Low', 'Okay', 'Good', 'Great'] as const;
@@ -25,11 +26,6 @@ export function JournalCard({ date, readOnly = false }: { date: ISODate; readOnl
   const [expanded, setExpanded] = useState(false);
 
   const entry = useMemo(() => data.journalEntries.find((j) => j.date === date), [data.journalEntries, date]);
-  const gratitude = useMemo(() => {
-    const found = new Map(data.gratitudeEntries.filter((g) => g.date === date).map((g) => [g.position, g.text]));
-    return [1, 2, 3].map((p) => found.get(p) ?? '');
-  }, [data.gratitudeEntries, date]);
-
   const hasReflection =
     Boolean(entry?.went_well?.trim() || entry?.improve?.trim() || entry?.feeling?.trim()) ||
     entry?.mood != null;
@@ -43,16 +39,8 @@ export function JournalCard({ date, readOnly = false }: { date: ISODate; readOnl
       <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">Gratitude</h2>
       <p className="text-[13px] text-ink-2 mt-1">Three things you are grateful for today.</p>
 
-      <div className="mt-3 space-y-2">
-        {gratitude.map((text, i) => (
-          <GratitudeLine
-            key={i}
-            index={i + 1}
-            value={text}
-            readOnly={readOnly}
-            onSave={(next) => actions.setGratitude(date, i + 1, next)}
-          />
-        ))}
+      <div className="mt-3">
+        <GratitudeFields date={date} readOnly={readOnly} />
       </div>
 
       <button
@@ -111,57 +99,6 @@ export function JournalCard({ date, readOnly = false }: { date: ISODate; readOnl
         </div>
       ) : null}
     </Card>
-  );
-}
-
-function GratitudeLine({
-  index,
-  value,
-  onSave,
-  readOnly,
-}: {
-  index: number;
-  value: string;
-  onSave: (next: string) => void;
-  readOnly: boolean;
-}) {
-  const [draft, setDraft] = useState(value);
-  const dirty = useRef(false);
-
-  // Accept updates arriving from another device, but never clobber what is being
-  // typed on this one.
-  useEffect(() => {
-    if (!dirty.current) setDraft(value);
-  }, [value]);
-
-  return (
-    <div className="flex items-center gap-2.5">
-      <span
-        aria-hidden
-        className="shrink-0 size-6 rounded-full bg-surface-2 grid place-items-center text-[12px] font-medium text-ink-3 tnum"
-      >
-        {index}
-      </span>
-      <input
-        value={draft}
-        readOnly={readOnly}
-        onChange={(e) => {
-          dirty.current = true;
-          setDraft(e.target.value);
-        }}
-        onBlur={() => {
-          dirty.current = false;
-          if (draft !== value) onSave(draft.trim());
-        }}
-        placeholder={index === 1 ? 'Something small counts' : ''}
-        aria-label={`Gratitude ${index}`}
-        className={cn(
-          'grow min-w-0 h-10 px-3 rounded-[10px] bg-surface-2 border border-transparent',
-          'text-[15px] placeholder:text-ink-3',
-          'focus:outline-none focus:border-line-strong focus:bg-surface transition-colors',
-        )}
-      />
-    </div>
   );
 }
 

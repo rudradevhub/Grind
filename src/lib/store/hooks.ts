@@ -5,6 +5,7 @@ import { useStore } from './DataProvider';
 import { buildIndex, valueResolverFor, type DerivedIndex } from '@/lib/domain/derive';
 import { activeHabits } from '@/lib/domain/habits';
 import { computeStreak, type StreakResult } from '@/lib/domain/streaks';
+import { computeGrowth, type GrowthState } from '@/lib/domain/growth';
 import { contextFrom, summariseDay, type AnalyticsContext, type DaySummary } from '@/lib/domain/analytics';
 import { todayISO } from '@/lib/domain/dates';
 import type { ISODate } from '@/lib/types';
@@ -91,6 +92,13 @@ export function useStreaks(): Map<string, StreakResult> {
     }
     return out;
   }, [data.habits, data.habitEntries, index, ctx]);
+}
+
+/** The grove's current state. Cheap: one pass over focus sessions. */
+export function useGrowth(): GrowthState {
+  const { data } = useStore();
+  const today = useToday();
+  return useMemo(() => computeGrowth(data, today), [data, today]);
 }
 
 /** Convenience: the user's first name, or a neutral fallback. */

@@ -19,6 +19,7 @@ import { Badge, EmptyState, Segmented } from '@/components/ui/Bits';
 import { MiniBars } from '@/components/ui/Progress';
 import { HabitIcon } from '@/components/ui/HabitIcon';
 import { HabitEditor } from '@/components/habits/HabitEditor';
+import { HabitLibrary } from '@/components/habits/HabitLibrary';
 import { useStore } from '@/lib/store/DataProvider';
 import { useActions } from '@/lib/store/actions';
 import { useAnalyticsContext, useIndex, useStreaks, useToday } from '@/lib/store/hooks';
@@ -49,6 +50,7 @@ export function HabitsScreen() {
 
   const [tab, setTab] = useState<Tab>('active');
   const [editorOpen, setEditorOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [editing, setEditing] = useState<Habit | null>(null);
 
   // Quick-add deep link (?new=1).
@@ -59,10 +61,7 @@ export function HabitsScreen() {
   // again every time the user closed it.
   const search = params.toString();
   useEffect(() => {
-    if (new URLSearchParams(search).get('new') === '1') {
-      setEditing(null);
-      setEditorOpen(true);
-    }
+    if (new URLSearchParams(search).get('new') === '1') setLibraryOpen(true);
   }, [search]);
 
   const active = useMemo(() => activeHabits(data.habits), [data.habits]);
@@ -83,7 +82,12 @@ export function HabitsScreen() {
     actions.reorderHabits(reorder(active, from, to));
   }
 
+  // The library is the default path; the blank form is one tap further in.
   function openNew() {
+    setLibraryOpen(true);
+  }
+
+  function openCustom() {
     setEditing(null);
     setEditorOpen(true);
   }
@@ -259,6 +263,7 @@ export function HabitsScreen() {
 
       <div className="h-8" />
 
+      <HabitLibrary open={libraryOpen} onClose={() => setLibraryOpen(false)} onCustom={openCustom} />
       <HabitEditor open={editorOpen} onClose={() => setEditorOpen(false)} habit={editing} />
     </div>
   );

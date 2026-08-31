@@ -48,7 +48,8 @@ export function compareTasks(a: Task, b: Task): number {
   const ad = a.due_date ?? '9999-12-31';
   const bd = b.due_date ?? '9999-12-31';
   if (ad !== bd) return ad.localeCompare(bd);
-  return a.created_at.localeCompare(b.created_at);
+  // A row created optimistically may not have a server timestamp yet.
+  return (a.created_at ?? '').localeCompare(b.created_at ?? '');
 }
 
 const BUCKET_LABEL: Record<TaskBucket, string> = {

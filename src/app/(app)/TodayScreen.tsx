@@ -9,11 +9,13 @@ import { Ring } from '@/components/ui/Progress';
 import { EmptyState, Skeleton } from '@/components/ui/Bits';
 import { Button } from '@/components/ui/Button';
 import { HabitRow } from '@/components/habits/HabitRow';
+import { HabitValueSheet, useHabitSheet } from '@/components/habits/HabitValueSheet';
 import { WaterCard } from '@/components/water/WaterCard';
 import { JournalCard } from '@/components/journal/JournalCard';
 import { TaskRow } from '@/components/tasks/TaskRow';
 import { useStore } from '@/lib/store/DataProvider';
-import { useDaySummary, useDisplayName, useStreaks, useToday } from '@/lib/store/hooks';
+import { useDaySummary, useDisplayName, useGrowth, useStreaks, useToday } from '@/lib/store/hooks';
+import { TreeMark } from '@/components/growth/Tree';
 import { encouragementFor } from '@/lib/domain/score';
 import { formatLongDate, partOfDay } from '@/lib/domain/dates';
 import { todayTasks } from '@/lib/domain/tasks';
@@ -32,6 +34,7 @@ export function TodayScreen() {
   const name = useDisplayName();
   const summary = useDaySummary(today);
   const streaks = useStreaks();
+  const growth = useGrowth();
   const params = useSearchParams();
 
   const journalRef = useRef<HTMLDivElement>(null);
@@ -52,6 +55,7 @@ export function TodayScreen() {
 
   const waterHabit = data.habits.find((h) => h.special_kind === 'water' && !h.is_archived);
   const habitStates = summary.states.filter((s) => s.habit.special_kind !== 'water');
+  const sheet = useHabitSheet(summary.states);
   const openTasks = useMemo(() => todayTasks(data.tasks, today), [data.tasks, today]);
   const showScore = data.profile?.show_daily_score !== false;
 
@@ -95,6 +99,18 @@ export function TodayScreen() {
                     ))}
                   </div>
                 </div>
+
+                {/* The grove, quietly present. Tapping it goes to Focus. */}
+                {growth.totalMinutes > 0 ? (
+                  <Link
+                    href="/focus"
+                    aria-label={`Your grove: ${growth.stage.name}. Go to Focus.`}
+                    className="hidden sm:grid place-items-center shrink-0 ml-auto rounded-[12px] p-1.5 hover:bg-surface-2 transition-colors"
+                  >
+                    <TreeMark growth={growth} size={56} />
+                    <span className="text-[10.5px] text-ink-3 mt-0.5">{growth.stage.name}</span>
+                  </Link>
+                ) : null}
               </div>
             </Card>
           ) : null}
@@ -132,6 +148,7 @@ export function TodayScreen() {
                     state={state}
                     date={today}
                     streak={streaks.get(state.habit.id)}
+                    onOpen={sheet.onOpen}
                   />
                 ))
               )}
@@ -199,6 +216,18 @@ export function TodayScreen() {
       </div>
 
       <div className="h-8" />
+
+      {sheet.openState ? (
+        <HabitValueSheet
+          open
+          onClose={sheet.onClose}
+          state={sheet.openState}
+          date={today}
+          {...(streaks.get(sheet.openState.habit.id)
+            ? { streak: streaks.get(sheet.openState.habit.id)! }
+            : {})}
+        />
+      ) : null}
     </div>
   );
 }

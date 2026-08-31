@@ -268,7 +268,25 @@ export function DataProvider({
   // ---------------------------------------------------------------------------
   const upsert = useCallback(
     (table: SyncTable, row: Row) => {
+      /**
+       * Timestamps are stamped locally even though Postgres owns them.
+       *
+       * They are stripped again by forWrite() before the row is sent, so the
+       * database still decides the real values. But the row lives in local state
+       * from the instant it is created, and code that reads it — streak scanning
+       * from created_at, task ordering by created_at — must not be handed
+       * `undefined`. Leaving them unset crashed the dashboard the moment
+       * onboarding created its first habit.
+       */
+      const now = new Date().toISOString();
+      const spec = TABLE_SPECS[table];
       const complete = { ...row, user_id: userId } as Row;
+      for (const column of spec.serverOwned) {
+        if (complete[column] === undefined || complete[column] === null) {
+          complete[column] = now;
+        }
+      }
+
       setDataBoth((prev) => applyUpsert(prev, table, complete));
       enqueue({ id: newId(), at: Date.now(), op: 'upsert', table, row: complete });
     },

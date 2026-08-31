@@ -238,9 +238,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
       <div id="palette-results" ref={listRef} role="listbox" className="mt-3 max-h-[52dvh] overflow-y-auto -mx-1 px-1">
         {results.length === 0 ? (
-          <p className="text-[14px] text-ink-2 py-8 text-center">
-            Nothing matches “{query.trim()}”.
-          </p>
+          <div className="py-10 text-center">
+            <div className="mx-auto size-10 rounded-full bg-surface-2 grid place-items-center text-ink-3">
+              <Search aria-hidden className="size-[18px]" />
+            </div>
+            <p className="text-[14.5px] mt-3">Nothing matches “{query.trim()}”</p>
+            <p className="text-[13px] text-ink-3 mt-1">
+              Search covers tasks, habits, goals, books and everything you have journalled.
+            </p>
+          </div>
         ) : (
           grouped.map(([group, items]) => (
             <div key={group} className="mb-3 last:mb-0">
@@ -281,6 +287,30 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           ))
         )}
       </div>
+
+      <div className="hidden sm:flex items-center gap-4 mt-3 pt-3 border-t border-line text-[11.5px] text-ink-3">
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+          to move
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>↵</Kbd>
+          to open
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>esc</Kbd>
+          to close
+        </span>
+      </div>
     </Sheet>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="font-sans text-[11px] leading-none border border-line rounded-[5px] px-1.5 py-1 bg-surface-2 text-ink-2">
+      {children}
+    </kbd>
   );
 }

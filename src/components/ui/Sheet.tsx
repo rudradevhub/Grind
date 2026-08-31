@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { IconButton } from './Button';
+import { lockScroll, unlockScroll } from '@/lib/scrollLock';
 
 /**
  * One modal component with two shapes: a bottom sheet on phones, a centred
@@ -35,6 +36,10 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
 
+  // Tracks whether *this* sheet currently holds a scroll lock, so it releases
+  // exactly the one it took and never someone else's.
+  const holdsLock = useRef(false);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -42,7 +47,10 @@ export function Sheet({
     if (open && !el.open) {
       restoreFocus.current = document.activeElement as HTMLElement | null;
       el.showModal();
-      document.body.style.overflow = 'hidden';
+      if (!holdsLock.current) {
+        lockScroll();
+        holdsLock.current = true;
+      }
     } else if (!open && el.open) {
       el.close();
     }
@@ -50,15 +58,24 @@ export function Sheet({
 
   useEffect(() => {
     if (open) return;
-    document.body.style.overflow = '';
+    if (holdsLock.current) {
+      unlockScroll();
+      holdsLock.current = false;
+    }
     restoreFocus.current?.focus?.();
     restoreFocus.current = null;
   }, [open]);
 
-  // Unmounting while open would otherwise leave the page permanently locked.
-  useEffect(() => () => {
-    document.body.style.overflow = '';
-  }, []);
+  // Unmounting while open would otherwise leave a lock nobody can release.
+  useEffect(
+    () => () => {
+      if (holdsLock.current) {
+        unlockScroll();
+        holdsLock.current = false;
+      }
+    },
+    [],
+  );
 
   const onCancel = useCallback(
     (e: React.SyntheticEvent<HTMLDialogElement>) => {
