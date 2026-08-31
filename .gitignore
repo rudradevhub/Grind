@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# Secrets - never commit
+.env
+.env.local
+.env*.local
+.env.production
+
+# Tooling
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+.DS_Store
+Thumbs.db
+coverage/
+.vitest/

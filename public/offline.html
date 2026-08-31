@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Offline · Grind</title>
+    <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)" />
+    <style>
+      /* Self-contained: this page must render with zero network. */
+      :root {
+        --canvas: #fafaf9;
+        --surface: #ffffff;
+        --line: #e7e5e4;
+        --ink: #1c1917;
+        --ink-2: #57534e;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #0a0a0b;
+          --surface: #141416;
+          --line: #26262a;
+          --ink: #fafaf9;
+          --ink-2: #a1a1aa;
+          color-scheme: dark;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { max-width: 24rem; text-align: center; }
+      svg { color: var(--ink); opacity: 0.9; }
+      h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; margin: 20px 0 0; }
+      p { font-size: 15px; color: var(--ink-2); line-height: 1.6; margin: 10px 0 0; }
+      button {
+        margin-top: 24px;
+        height: 46px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--ink);
+        color: var(--canvas);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button:active { transform: scale(0.98); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg width="40" height="40" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="3.5" opacity="0.18" />
+        <path d="M16 4a12 12 0 1 1-8.49 20.49" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" />
+      </svg>
+      <h1>You&rsquo;re offline</h1>
+      <p>
+        Grind needs a connection to open for the first time on this device. Once it has loaded, your
+        habits, water and tasks all keep working without one.
+      </p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

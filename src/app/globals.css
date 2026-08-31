@@ -1,0 +1,414 @@
+@import 'tailwindcss';
+
+/* ==========================================================================
+   Theme switching
+   Dark mode is driven by a `data-theme` attribute on <html>, set by an inline
+   script before paint (see ThemeScript) so there is never a flash of the wrong
+   theme. "System" resolves to a concrete light/dark value at that moment rather
+   than relying on the media query, which keeps every rule below single-source.
+   ========================================================================== */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* ==========================================================================
+   Palette
+
+   Dark mode is designed, not inverted. The light theme sits on a warm off-white
+   so it reads as paper rather than as a screen; the dark theme sits on a near
+   black that is slightly blue-cool, because a warm dark grey looks muddy at low
+   luminance. Surfaces step *up* toward the viewer in dark mode and *down* in
+   light mode, which is how depth actually reads in each.
+   ========================================================================== */
+:root {
+  --canvas: #fafaf9;
+  --surface: #ffffff;
+  --surface-2: #f5f5f4;
+  --surface-3: #ebebe9;
+  --border: #e7e5e4;
+  --border-strong: #d6d3d1;
+
+  --ink: #1c1917;
+  --ink-2: #57534e;
+  --ink-3: #a8a29e;
+
+  /* Primary action: ink on paper. No brand blue, no gradient. */
+  --accent: #1c1917;
+  --accent-fg: #ffffff;
+  --accent-soft: #f5f5f4;
+
+  --success: #059669;
+  --success-soft: #ecfdf5;
+  --water: #0284c7;
+  --water-soft: #f0f9ff;
+  --streak: #d97706;
+  --streak-soft: #fffbeb;
+  --danger: #e11d48;
+  --danger-soft: #fff1f2;
+
+  --ring: #1c1917;
+  /* The raised pill in a segmented control. In light mode it is white lifting
+     off a grey track; in dark mode the relationship has to invert, because a
+     darker pill on a dark track is invisible. */
+  --segment-active: #ffffff;
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04);
+  --shadow-pop: 0 8px 30px rgb(28 25 23 / 0.10), 0 2px 8px rgb(28 25 23 / 0.06);
+
+  /* Habit accents. Deliberately muted — they tint a 16px icon, never a card. */
+  --hc-neutral: #78716c;
+  --hc-rose: #e11d48;
+  --hc-orange: #ea580c;
+  --hc-amber: #d97706;
+  --hc-emerald: #059669;
+  --hc-teal: #0d9488;
+  --hc-sky: #0284c7;
+  --hc-blue: #2563eb;
+  --hc-indigo: #4f46e5;
+  --hc-violet: #7c3aed;
+
+  --r-card: 16px;
+  --r-ctl: 10px;
+  --r-pill: 999px;
+
+  --dur: 160ms;
+  --dur-slow: 260ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --nav-h: 60px;
+  --header-h: 56px;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --canvas: #0a0a0b;
+  --surface: #141416;
+  --surface-2: #1b1b1e;
+  --surface-3: #232327;
+  --border: #26262a;
+  --border-strong: #35353b;
+
+  --ink: #fafaf9;
+  --ink-2: #a1a1aa;
+  --ink-3: #6b6b73;
+
+  --accent: #fafaf9;
+  --accent-fg: #0a0a0b;
+  --accent-soft: #232327;
+
+  --success: #34d399;
+  --success-soft: #05291f;
+  --water: #38bdf8;
+  --water-soft: #06232f;
+  --streak: #fbbf24;
+  --streak-soft: #2a1e05;
+  --danger: #fb7185;
+  --danger-soft: #2e0d16;
+
+  --ring: #fafaf9;
+  /* Lighter than the --surface-2 track, so the selection actually reads. */
+  --segment-active: #32323a;
+  --shadow-card: none;
+  --shadow-pop: 0 10px 40px rgb(0 0 0 / 0.55), 0 2px 10px rgb(0 0 0 / 0.4);
+
+  /* Lifted for contrast against a near-black canvas. */
+  --hc-neutral: #a8a29e;
+  --hc-rose: #fb7185;
+  --hc-orange: #fb923c;
+  --hc-amber: #fbbf24;
+  --hc-emerald: #34d399;
+  --hc-teal: #2dd4bf;
+  --hc-sky: #38bdf8;
+  --hc-blue: #60a5fa;
+  --hc-indigo: #818cf8;
+  --hc-violet: #a78bfa;
+
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   Tailwind theme bindings
+   ========================================================================== */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-segment: var(--segment-active);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-water: var(--water);
+  --color-water-soft: var(--water-soft);
+  --color-streak: var(--streak);
+  --color-streak-soft: var(--streak-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --radius-card: var(--r-card);
+  --radius-ctl: var(--r-ctl);
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+  --font-mono:
+    ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', 'Roboto Mono', Menlo, Consolas,
+    monospace;
+
+  /* Tabular numerals matter: a progress percentage that shifts width every time
+     it ticks reads as jitter. */
+  --font-numeric: var(--font-sans);
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    /* Stop iOS rubber-banding the whole page behind the fixed bottom nav. */
+    overscroll-behavior-y: none;
+  }
+
+  /* Never let anything cause a horizontal scrollbar. */
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+
+  /* A single, consistent focus ring everywhere — visible on both themes and
+     only shown for keyboard users. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  /* iOS zooms the page when focusing an input under 16px. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  ::placeholder {
+    color: var(--ink-3);
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+
+  /* Slim, unobtrusive scrollbars that follow the theme. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* ==========================================================================
+   Motion
+   Honoured two ways: the OS preference, and an in-app toggle that writes
+   data-motion="reduce". Both collapse animation to a near-instant state change
+   rather than removing it, so nothing appears frozen mid-transition.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-motion='reduce'] *,
+[data-motion='reduce'] *::before,
+[data-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ==========================================================================
+   Utilities
+   ========================================================================== */
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility habit-accent {
+  color: var(--hc, var(--hc-neutral));
+}
+
+/* Safe-area helpers for the iOS home indicator and notch. */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@utility mb-safe {
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* A press response for touch targets: quick, small, and never bouncy. */
+@utility press {
+  transition: transform var(--dur) var(--ease), background-color var(--dur) var(--ease);
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+@keyframes grind-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes grind-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes grind-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes grind-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes grind-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@utility animate-pop {
+  animation: grind-pop var(--dur-slow) var(--ease);
+}
+@utility animate-fade-up {
+  animation: grind-fade-up var(--dur-slow) var(--ease);
+}
+@utility animate-fade-in {
+  animation: grind-fade-in var(--dur) var(--ease);
+}
+@utility animate-sheet-up {
+  animation: grind-sheet-up var(--dur-slow) var(--ease);
+}
+
+/* Skeletons shimmer rather than pulse: a pulse reads as "broken", a slow sweep
+   reads as "loading". */
+@utility skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    var(--surface-3) 37%,
+    var(--surface-2) 63%
+  );
+  background-size: 200% 100%;
+  animation: grind-shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
