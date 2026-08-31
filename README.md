@@ -405,15 +405,32 @@ git push -u origin main
 `.gitignore` already excludes `.env.local`. Verify with `git status` before your
 first push that no `.env` file is staged.
 
-### Vercel
+### Vercel — from the terminal (fastest, no GitHub needed)
+
+The CLI is already a dev dependency of nothing — use it via `npx`. Run these from
+the project root:
+
+```bash
+npx vercel login          # opens a browser; pick GitHub / email
+npx vercel link           # create a new project when asked
+npx vercel env add NEXT_PUBLIC_SUPABASE_URL production
+npx vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY production
+npx vercel --prod
+```
+
+The two `env add` commands prompt for the value — paste the same ones from your
+`.env.local`. Repeat with `preview` instead of `production` if you want preview
+deploys to work too.
+
+Do **not** add `SUPABASE_SERVICE_ROLE_KEY` to any environment.
+
+### Vercel — from the dashboard (if you prefer GitHub)
 
 1. [vercel.com](https://vercel.com) → **Add New → Project** → import the repo.
 2. Framework preset: Next.js (detected automatically). No build overrides needed.
 3. **Environment Variables** — add to Production *and* Preview:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-
-   Do **not** add `SUPABASE_SERVICE_ROLE_KEY`.
 4. Deploy.
 
 ### After the first deploy
@@ -424,6 +441,45 @@ Back in Supabase → **Authentication → URL Configuration**:
 - Add `https://your-app.vercel.app/auth/callback` to *Redirect URLs*
 
 Password reset and email confirmation links will not work until you do this.
+
+### Installing it on a phone (no app store)
+
+Grind is a **PWA**, which is the answer to "how do I get this on my phone without
+the Play Store". Once deployed, the browser installs it: real icon on the home
+screen, opens in its own window with no browser chrome, works offline.
+
+**Android** (Chrome, Brave, Edge, Samsung Internet)
+1. Open your deployed `https://…` URL.
+2. Menu (⋮) → **Install app** / **Add to Home screen**.
+
+**iPhone / iPad** — must be **Safari**. Chrome and Brave on iOS cannot install
+PWAs; that is an Apple restriction, not a bug here.
+1. Open the URL in Safari.
+2. Share (□↑) → **Add to Home Screen**.
+
+**Desktop** (Chrome, Edge, Brave): an install icon appears in the address bar.
+
+Anyone you send the URL to can do the same, on any number of devices. They sign
+up and get their own account; RLS keeps the data separate.
+
+#### It must be HTTPS
+
+Service workers — and therefore installing and offline — only run in a *secure
+context*. That means `https://` or `localhost`, and nothing else:
+
+| How you open it | UI works | Installable / offline |
+|---|---|---|
+| `localhost:3000` (dev) | yes | no — the SW is disabled in dev on purpose |
+| `localhost:3000` (`npm run build && npm start`) | yes | yes |
+| `http://192.168.x.x:3000` from your phone | yes | **no** — plain HTTP is not a secure context |
+| Your deployed `https://…` URL | yes | yes |
+
+So testing on a phone over your LAN is fine for checking layout, but the install
+prompt will never appear there. Deploy to test the PWA properly.
+
+> Typing a bare `192.168.x.x:3000` into Chrome or Brave gets auto-upgraded to
+> `https://`, which the dev server does not speak — that is the
+> `ERR_SSL_PROTOCOL_ERROR`. Type the `http://` prefix explicitly.
 
 ### Sharing it with friends
 

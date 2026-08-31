@@ -4,6 +4,16 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   typedRoutes: true,
+  /**
+   * Allows the dev server to be opened from another device on the same network
+   * (`http://<your-lan-ip>:3000`) for testing on a real phone. Without this,
+   * Next rejects the cross-origin dev/HMR requests.
+   *
+   * Note this only gets you the UI. Service workers — and therefore installing
+   * the app and offline support — require a secure context, which a plain-HTTP
+   * LAN address is not. Those need the deployed HTTPS build; see the README.
+   */
+  allowedDevOrigins: ['10.*.*.*', '192.168.*.*', '172.16.*.*', '127.0.0.1', 'localhost'],
   async headers() {
     return [
       {
