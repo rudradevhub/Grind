@@ -22,11 +22,32 @@ export const SUPABASE_ANON_KEY = anonKey ?? '';
  * setup screen explaining what to configure instead of throwing an opaque
  * network error on every page.
  */
+/**
+ * The checks are deliberately strict about *shape*, not just presence.
+ *
+ * A stub or half-pasted key that merely looks non-empty is the worst case: the
+ * app believes it has a backend and every request fails with an opaque network
+ * error, instead of showing the setup page that explains what to do. A real
+ * Supabase anon key is a JWT — three dot-separated segments, several hundred
+ * characters — so anything shorter is a placeholder, not a credential.
+ */
+/**
+ * Supabase issues public keys in two formats, and both are valid:
+ *
+ *   * legacy  — a JWT with three dot-separated segments, several hundred chars
+ *   * current — an opaque string prefixed `sb_publishable_`
+ *
+ * Older projects show the first, newer ones the second, so both are accepted.
+ */
+function isPlausiblePublicKey(key: string): boolean {
+  if (key.startsWith('sb_publishable_')) return key.length > 'sb_publishable_'.length + 8;
+  return key.split('.').length === 3 && key.length >= 100;
+}
+
 export const isSupabaseConfigured =
-  SUPABASE_URL.length > 0 &&
-  SUPABASE_ANON_KEY.length > 0 &&
-  SUPABASE_URL.startsWith('http') &&
-  !SUPABASE_URL.includes('your-project-ref');
+  SUPABASE_URL.startsWith('https://') &&
+  !SUPABASE_URL.includes('your-project-ref') &&
+  isPlausiblePublicKey(SUPABASE_ANON_KEY);
 
 export function assertConfigured(): void {
   if (!isSupabaseConfigured) {
