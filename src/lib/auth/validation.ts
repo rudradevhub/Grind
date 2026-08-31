@@ -58,8 +58,11 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
  * "no such account" from "wrong password" would let anyone probe which email
  * addresses are registered.
  */
-export function authErrorMessage(error: { message?: string; status?: number } | null): string {
+export function authErrorMessage(
+  error: { message?: string; status?: number; code?: string } | null,
+): string {
   const raw = (error?.message ?? '').toLowerCase();
+  const code = error?.code ?? '';
 
   if (raw.includes('invalid login credentials')) {
     return 'That email and password do not match an account.';
@@ -72,6 +75,21 @@ export function authErrorMessage(error: { message?: string; status?: number } | 
   }
   if (raw.includes('password should be at least')) {
     return 'That password is too short. Use at least 8 characters.';
+  }
+  /*
+   * The project's email quota, not this person's retry speed.
+   *
+   * Must be tested before the generic branch below: this error is also a 429 and
+   * its message also contains "rate limit", so the generic branch would swallow
+   * it and tell the user to wait a minute. The email quota resets hourly, so
+   * that advice sends them into a retry loop that can never succeed.
+   *
+   * Deliberately NOT matched here: "For security purposes, you can only request
+   * this after N seconds" is a genuine short cooldown, and the generic
+   * wait-a-minute message is right for it.
+   */
+  if (code === 'over_email_send_rate_limit' || raw.includes('email rate limit')) {
+    return 'Sign-up emails are temporarily rate limited. This resets after about an hour — please try again later.';
   }
   if (raw.includes('rate limit') || error?.status === 429) {
     return 'Too many attempts. Wait a minute and try again.';
