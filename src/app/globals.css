@@ -179,6 +179,10 @@
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: stable;
+    /* Belongs on the viewport scroller, which is <html> once its own overflow is
+       set below. On <body> it instead blocks wheel scrolling from chaining up to
+       the viewport, which silently breaks the scroll wheel entirely. */
+    overscroll-behavior-y: none;
   }
 
   body {
@@ -188,15 +192,22 @@
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    /* Stop iOS rubber-banding the whole page behind the fixed bottom nav. */
-    overscroll-behavior-y: none;
   }
 
-  /* Never let anything cause a horizontal scrollbar. */
+  /*
+   * Never let anything cause a horizontal scrollbar.
+   *
+   * `clip`, not `hidden`. Both prevent horizontal scrolling, but `hidden`
+   * establishes a scroll container, and a box with `overflow-x: hidden` has its
+   * `overflow-y: visible` coerced to `auto` — which quietly turned <body> into a
+   * second, empty scroller that swallowed every wheel event. `clip` is exempt
+   * from that coercion, so `overflow-y` stays `visible` and the viewport remains
+   * the only thing that scrolls.
+   */
   html,
   body {
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1,
