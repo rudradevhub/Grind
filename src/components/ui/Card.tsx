@@ -53,7 +53,7 @@ export function SectionTitle({
 }) {
   return (
     <div className={cn('flex items-center justify-between gap-3 mb-2.5', className)}>
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{children}</h2>
+      <h2 className="text-[14px] font-semibold text-ink-2">{children}</h2>
       {action}
     </div>
   );

@@ -75,26 +75,22 @@ Being honest about this matters more than a longer feature list.
 
 ### Implemented
 
-Email/password auth · password reset · onboarding · habits (all kinds and
-schedules) · rest days · vacation mode · pause/archive · water tracker with
-per-entry history · tasks with subtasks and recurrence · goals · journal and
-gratitude · focus timer with session history · reading tracker · calendar ·
-insights · weekly review · streaks and consistency · daily score · light/dark/system
-themes · reduced motion · global search and quick add · JSON and CSV export ·
-account deletion · installable PWA · offline reads and writes with a sync queue ·
-realtime cross-device sync · row-level security.
+Use with no account · data stored on the device · backup file with optional
+password encryption, and restore · optional cloud backup and cross-device sync ·
+onboarding · habits (all kinds and schedules) with reminder times · rest days ·
+vacation mode · pause/archive · water tracker · tasks with categories, subtasks
+and recurrence · goals · journal and gratitude · focus timer · reading tracker ·
+calendar · insights · weekly review · streaks · daily score · light/dark/system
+themes · search and quick add · CSV export · account deletion · installable PWA
+that opens offline · row-level security.
 
 ### Partially implemented
 
-**Notifications.** The app can raise a notification *while it is open* (a focus
-session ending, for example), after you grant permission in Settings. The
-`reminders` table and per-habit reminder fields exist and are wired through the
-schema.
+**Reminders.** A habit's reminder is sent while the app is open or still alive in
+the background. A phone that has closed the app will not be woken.
 
-**Offline.** Reads are fully offline once the app has loaded once. Writes queue
-in a durable outbox and replay on reconnect. What is *not* offline is the very
-first load on a new device, which needs the network to fetch the app and your
-data.
+**Offline.** Everything works offline after the first visit, which needs the
+network once to download the app.
 
 ### Requires native integration — deliberately not faked
 
@@ -114,80 +110,44 @@ Nothing in the app pretends to do any of these.
 
 ## Architecture
 
-### The one decision everything follows from
+### The device is the source of truth
 
-**The browser talks to Postgres directly, and Row Level Security is the
-authorization layer.**
-
-There are no hand-written API routes that re-check ownership. Every table has
-policies of the form `user_id = auth.uid()`, enforced inside the database. The
-alternative — server actions using a service-role key — means every single
-mutation needs a manual ownership check, and *one* forgotten check silently leaks
-another user's data. With RLS, leakage is the default *failure*, not the default
-success.
-
-Consequences worth knowing:
-
-- The anon key ships to the browser. That is fine and intended: it grants nothing
-  on its own.
-- `supabase/migrations/0002_rls.sql` is the security boundary of this
-  application. Do not skip it, and read it before changing it.
-- `tests/rls/isolation.test.ts` proves the boundary holds, using two real
-  accounts and real JWTs.
-
-### Offline works because every write is idempotent
-
-Primary keys are **generated on the client**, and every write is an upsert —
-either on the id, or on a natural key like `(habit_id, date)`.
-
-That single property is what makes an offline queue tractable rather than a
-distributed-systems project:
-
-- A queued mutation can be replayed any number of times and produce the same row.
-- Two devices offline at once can both invent an id for "water habit, 31 August";
-  the database rejects the second on the unique constraint and returns the
-  surviving row, and the client reconciles by natural key.
-- Conflicts resolve last-write-wins per row, which is correct for one human on
-  several devices.
-
-The queue is mirrored to `localStorage` on every change, so closing the tab
-mid-flight loses nothing. A write that fails *permanently* (a constraint
-violation, an RLS denial) is dropped and surfaced rather than left at the head of
-the queue where it would block everything behind it.
-
-### Derived data is computed, not stored
-
-There is **no `daily_summaries` table**, despite it being a natural thing to add.
-Scores, streaks, consistency and analytics are all computed from raw rows at read
-time.
-
-A year of one person's tracking is a few thousand rows; the whole derivation is a
-handful of linear passes, well under a frame. A materialised summary would add a
-second write path that can silently drift out of sync with the truth, and every
-bug in it would look like "the app is lying about my streak".
-
-### Rendering
-
-Next.js App Router. Server components handle exactly one thing: resolving the
-signed-in user so a signed-out visitor never sees a frame of the dashboard.
-Everything else is client-side against an in-memory dataset, because this app
-lives or dies on habit toggles feeling instant, and a server round trip per tap
-would not.
+All data lives in IndexedDB on the user's device, as one record holding the data,
+the upload queue and any refused writes, saved together so they cannot disagree.
+The app never waits for a server: no account is needed, every screen is a static
+page, and the service worker caches all of them.
 
 ```
 Browser
-├─ middleware.ts ────────────── refreshes the auth cookie, gates routes
-├─ (app)/layout.tsx ─────────── server-side getUser(), then:
-│  └─ DataProvider ─────────── loads the dataset, owns the outbox + realtime
-│     ├─ localStorage cache ─── instant cold-start paint, offline reads
-│     ├─ outbox queue ───────── offline writes, replayed on reconnect
-│     └─ realtime channel ───── cross-device sync
-└─ lib/domain/* ─────────────── pure functions: dates, habits, streaks,
-                                score, analytics, tasks. No React, no network.
+├─ service worker ─────────── serves the app with no network
+├─ DataProvider ───────────── owns the data; every change is applied locally first
+│  ├─ IndexedDB ───────────── the primary copy (localStorage if unavailable)
+│  ├─ upload queue ────────── only used once a cloud account is linked
+│  └─ Supabase (optional) ─── second copy, realtime sync between devices
+└─ lib/domain/* ───────────── pure functions: dates, habits, streaks, score,
+                              analytics, backup. No React, no network.
 ```
 
-`lib/domain` has no framework dependencies at all, which is why 123 tests run
-against it in under a second without a browser or a database.
+### Rules the sync layer follows
+
+- Nothing is uploaded without a live session.
+- A write the database refuses is kept and shown in Settings, never discarded.
+- Downloads are merged with unsent local changes, so none disappear.
+- Linking a device that already has data to an account merges the two. Signing
+  into a *different* account asks first.
+- Primary keys are generated on the client and every write is an upsert, so a
+  queued write can safely be sent twice.
+
+### Cloud access
+
+The browser talks to Postgres directly and **Row Level Security is the
+authorization layer**. `supabase/migrations/0002_rls.sql` is the security
+boundary; `tests/rls/isolation.test.ts` checks it with two real accounts.
+
+### Derived data is computed, not stored
+
+Scores, streaks and analytics are computed from raw rows at read time, so they
+cannot drift out of step with the data.
 
 ---
 
@@ -195,10 +155,10 @@ against it in under a second without a browser or a database.
 
 | Layer | Choice | Why |
 |---|---|---|
-| Framework | Next.js 16 (App Router) | Routing, middleware auth gate, Vercel deploy |
+| Framework | Next.js 16 (App Router) | Static pages, Vercel deploy |
 | Language | TypeScript, `strict` + `noUncheckedIndexedAccess` | |
 | UI | React 19, Tailwind CSS v4 | |
-| Backend | Supabase — Postgres, Auth, Realtime, RLS | One service for the three things this needs |
+| Cloud (optional) | Supabase — Postgres, Auth, Realtime, RLS | One service for the three things this needs |
 | Tests | Vitest | |
 | Icons | lucide-react, imported individually | Keeps 6,000 unused icons out of the bundle |
 | Validation | Zod | Auth forms only |
@@ -215,7 +175,8 @@ Total runtime dependencies: **7**.
 
 ## Setup
 
-You need a Supabase project. It is free and takes about five minutes.
+The app runs without any of this. Set up Supabase only if you want cloud backup
+and sync between devices. It is free and takes about five minutes.
 
 ### 1. Create the Supabase project
 
@@ -226,11 +187,13 @@ You need a Supabase project. It is free and takes about five minutes.
 
 ### 2. Run the migrations
 
-In the Supabase dashboard, open **SQL Editor → New query**, then run these two
+In the Supabase dashboard, open **SQL Editor → New query**, then run these three
 files **in order**, pasting the whole contents of each:
 
 1. `supabase/migrations/0001_schema.sql`
 2. `supabase/migrations/0002_rls.sql`
+3. `supabase/migrations/0003_grants_and_goal_links.sql` (also run this on a
+   project that already has the first two)
 
 > **Do not skip the second file.** It is the entire authorization layer. Without
 > it every user can read every other user's data.
@@ -277,10 +240,12 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3000>, create an account, and walk through onboarding.
+Open <http://localhost:3000> and walk through onboarding. If Settings says no
+cloud server is set up although you added the keys, restart the dev server:
+they are read at build time.
 
-If the app redirects you to `/setup`, the environment variables have not been
-picked up — restart the dev server, since they are read at build time.
+A free Supabase project pauses after a period without use. Cloud backup stops
+until you restore it in the dashboard; the app keeps working from the device.
 
 ---
 
@@ -359,17 +324,9 @@ travel.
 npm test
 ```
 
-**123 unit tests** over the domain layer, run in about a second:
-
-| File | Covers |
-|---|---|
-| `dates.test.ts` | Local-day parsing (the UTC-midnight trap), month/leap arithmetic, week starts, calendar grids |
-| `habits.test.ts` | Every habit kind and direction, weekly frequency logic, skips, vacation, derived values |
-| `streaks.test.ts` | Streak counting, the forgiveness rules, weekly streaks, consistency |
-| `score.test.ts` | Partial credit, dropped components, rating bands, empty days |
-| `tasks.test.ts` | Buckets, ordering, reordering, recurrence including drift and clamping |
-| `quickparse.test.ts` | Natural-language entry, including what it must *refuse* to parse |
-| `export.test.ts` | CSV escaping and spreadsheet formula-injection defence |
+**156 unit tests**, run in a few seconds, cover the domain logic (dates, habits,
+streaks, score, tasks, quick entry, CSV export) and the local-first layer
+(upload queue, merging, device storage, backup encryption, reminders).
 
 **45 data-isolation tests** in `tests/rls/isolation.test.ts` run only when you
 give them a database. They create two real accounts and, holding a genuine signed
@@ -483,10 +440,9 @@ prompt will never appear there. Deploy to test the PWA properly.
 
 ### Sharing it with friends
 
-Nothing further is required. Send them the URL; they sign up, get their own empty
-account, and walk through their own onboarding. RLS keeps every account's data
-separate. Before you share it, run the isolation suite against your real project
-once.
+Send them the URL. Their data stays on their own device, and they need no
+account. If they create one for cloud backup, RLS keeps accounts separate; run
+the isolation suite against your real project once before sharing.
 
 ---
 
@@ -494,23 +450,20 @@ once.
 
 | Item | Status |
 |---|---|
-| Authentication | Supabase Auth, email + password, PKCE flow |
-| Session storage | httpOnly, `sameSite=lax`, `secure` in production cookies |
-| Session verification | `getUser()` everywhere (revalidates the JWT); never `getSession()` for an authorization decision |
+| Data at rest | On the user's device, in the browser's storage for this site. Protected by the device lock; not separately encrypted |
+| Backup files | Optional AES-256-GCM, key from PBKDF2-SHA-256 (600,000 iterations) |
+| Network | Content Security Policy limits connections to this site and Supabase |
+| Authentication | Supabase Auth, email + password, PKCE flow (cloud backup only) |
+| Session storage | Cookies readable by the page, as the browser client requires |
 | Authorization | Postgres RLS on all 14 tables, `enable` + **`force`** |
-| Ownership of child rows | Verified in `WITH CHECK` policies and triggers |
 | Anonymous access | Revoked on all tables and functions |
-| Input validation | Zod on auth forms; `CHECK` constraints on every table |
-| XSS | No `dangerouslySetInnerHTML` outside the theme bootstrap script, which contains no user data. React escapes everything else |
-| CSRF | No cookie-authenticated state-changing endpoints of our own; Supabase uses bearer tokens |
-| Open redirect | `next` and `redirectTo` parameters are rejected unless they are relative paths |
-| Account enumeration | Login and password-reset messages are deliberately non-specific |
+| Input validation | Zod on auth forms; `CHECK` constraints on every table; restored files are sanitised |
+| XSS | No `dangerouslySetInnerHTML` outside the theme bootstrap script |
+| Open redirect | `next` parameters are rejected unless relative |
 | Formula injection | CSV export escapes leading `= + - @` |
 | Secrets | Only the anon key reaches the browser; service-role key is test-only and gitignored |
-| Security headers | `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` |
-| Service worker | Never caches Supabase responses or `/auth/*` — a cached user-specific response could be served to the wrong account |
-| Local data | Cache and outbox are namespaced per user id and wiped on sign-out |
-| Rate limiting | Supabase's built-in auth rate limits; surfaced as a friendly message |
+| Service worker | Never caches Supabase responses or `/auth/*` |
+| Shared devices | Signing out keeps the data on the device. Use **Settings → Erase this device** |
 
 Two things you should be aware of rather than assume:
 
@@ -528,29 +481,19 @@ Two things you should be aware of rather than assume:
 ```
 src/
 ├─ app/
-│  ├─ (app)/              authenticated screens; layout resolves the user
-│  ├─ (auth)/             login, register, forgot, reset
-│  ├─ auth/callback/      PKCE code exchange (route handler)
+│  ├─ (app)/              the screens, all static
+│  ├─ (auth)/             cloud sign in, register, forgot, reset
+│  ├─ auth/               email-link callback; cookie repair for older sessions
 │  ├─ onboarding/         3-screen wizard, its own shell
-│  ├─ setup/              shown when the backend is not configured
-│  ├─ globals.css         design tokens, base styles, utilities
-│  └─ error.tsx           last line of defence against a blank screen
-├─ components/
-│  ├─ ui/                 Button, Card, Field, Sheet, Progress, Toast, Bits
-│  ├─ layout/             AppShell (sidebar + tab bar), PageHeader
-│  ├─ habits/ tasks/ water/ journal/
-│  ├─ charts/             inline-SVG trend and weekday charts
-│  ├─ command/            quick add, command palette
-│  └─ system/             theme bootstrap, service-worker registration
-├─ lib/
-│  ├─ domain/             pure logic — no React, no network, fully tested
-│  ├─ store/              DataProvider, actions, outbox, cache, reducers
-│  ├─ supabase/           browser / server / middleware clients
-│  └─ auth/               form validation and error copy
-├─ middleware.ts
-supabase/migrations/      0001 schema, 0002 RLS
-tests/                    domain unit tests + RLS isolation suite
-scripts/generate-icons.mjs
+│  └─ globals.css         design tokens, base styles, utilities
+├─ components/            ui, layout, settings, today, system, feature folders
+└─ lib/
+   ├─ domain/             pure logic: no React, no network
+   ├─ store/              DataProvider, actions, device storage, sync, queue
+   ├─ supabase/           browser client
+   └─ auth/               form validation and error copy
+supabase/migrations/      0001 schema, 0002 RLS, 0003 grants
+tests/                    unit tests + RLS isolation suite
 public/                   manifest, service worker, offline page, icons
 ```
 
@@ -601,7 +544,8 @@ The foundation is built for these, none are implemented:
   data. Nothing needs restructuring.
 - **AI weekly summaries** over the same `weeklyReview()` output the review page
   already computes.
-- **Import**, to complete the round trip with export.
+- **Automatic scheduled backups** to a folder or cloud drive the user picks.
+- **App lock** (PIN or biometrics) with encryption of the on-device data.
 
 ---
 

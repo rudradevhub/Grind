@@ -11,8 +11,7 @@ import { cn } from '@/lib/cn';
 import { useActions } from '@/lib/store/actions';
 import { useStore } from '@/lib/store/DataProvider';
 import { activeHabits } from '@/lib/domain/habits';
-import { addDays, daysBetween, formatLongDate } from '@/lib/domain/dates';
-import type { ISODate } from '@/lib/types';
+import { addDays, daysBetween, formatLongDate, todayISO } from '@/lib/domain/dates';
 
 type Step = 'choose' | 'pause' | 'reason' | 'confirm';
 
@@ -41,7 +40,7 @@ export function VacationSheet({
   const actions = useActions();
   const toast = useToast();
 
-  const today = new Date().toISOString().slice(0, 10) as ISODate;
+  const today = todayISO();
   const [step, setStep] = useState<Step>('choose');
   const [reason, setReason] = useState('');
   const [until, setUntil] = useState<string>(addDays(today, 7));

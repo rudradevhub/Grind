@@ -1,64 +1,86 @@
 'use client';
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+/**
+ * The store: device first, cloud optional.
+ *
+ * Every change is applied in memory and saved to this device immediately. If the
+ * device backs up to an account, the change is also queued and uploaded when
+ * possible. Three rules keep that honest:
+ *
+ *   1. Nothing is ever uploaded without a live session. An expired session means
+ *      "wait", never "send it anonymously and let the server refuse it".
+ *   2. A change the server refuses is set aside and shown to the user, never
+ *      deleted.
+ *   3. A download from the server is always merged with whatever this device has
+ *      not uploaded yet.
+ */
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase } from '@/lib/supabase/client';
-import { EMPTY_DATASET, SYNC_TABLES, type Dataset, type Profile, type SyncTable } from '@/lib/types';
-import { addDays, todayISO } from '@/lib/domain/dates';
-import { applyDelete, applyProfile, applyUpsert, applyUpsertMany } from './apply';
-import { clearAllCaches, readCache, writeCache } from './cache';
-import { coalesce, isRetryable, loadOutbox, saveOutbox, type Mutation } from './outbox';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { SYNC_TABLES, type Dataset, type Profile, type SyncTable } from '@/lib/types';
+import { applyDelete, applyUpsert } from './apply';
+import { coalesce, type Mutation } from './outbox';
+import {
+  describeError,
+  emptyDataset,
+  hasUserContent,
+  isRetryableError,
+  nextBatch,
+  planMerge,
+  replay,
+  rowsOf,
+  type FailedWrite,
+} from './sync';
+import {
+  CHANNEL,
+  eraseState,
+  loadState,
+  requestPersistence,
+  saveState,
+  type DeviceState,
+} from './device';
 import { TABLE_SPECS, conflictTarget, forWrite, naturalKey, newId, type Row } from './schema';
-
-/**
- * How much history is loaded on boot.
- *
- * Deliberately bounded. Pulling a user's entire history would grow the first
- * paint forever; 400 days covers every window the app displays (year calendar,
- * monthly analytics, streaks) with a payload that stays in the low hundreds of
- * kilobytes. Streak scanning is capped to match, so the two can never disagree.
- */
-export const HISTORY_DAYS = 400;
-
-/** Tables whose rows are dated and therefore windowed on load. */
-const DATED_TABLES: Partial<Record<SyncTable, string>> = {
-  habit_entries: 'date',
-  water_entries: 'date',
-  journal_entries: 'date',
-  gratitude_entries: 'date',
-  focus_sessions: 'date',
-  reading_sessions: 'date',
-};
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'error';
 
+/**
+ * off        — device only, no account
+ * on         — signed in and backing up
+ * signed_out — has an account, but no session right now; changes are queued
+ */
+export type CloudStatus = 'off' | 'on' | 'signed_out';
+
 export interface StoreApi {
   data: Dataset;
-  userId: string | null;
+  userId: string;
   email: string | null;
-  /** True until the first payload (cached or fetched) is available. */
   loading: boolean;
-  /** Set when the initial load failed and there was no cache to fall back on. */
-  loadError: string | null;
+  cloud: CloudStatus;
+  configured: boolean;
   sync: SyncState;
-  /** Number of writes waiting to reach the server. */
+  syncError: string | null;
   pending: number;
+  failed: FailedWrite[];
   online: boolean;
+  persisted: boolean | null;
+  lastBackupAt: string | null;
+  lastSyncedAt: string | null;
+  /** Set when a different account signs in on a device that holds other data. */
+  conflict: { email: string | null } | null;
+  resolveConflict: (choice: 'merge' | 'replace') => Promise<void>;
   refresh: () => Promise<void>;
+  retryFailed: () => void;
   upsert: (table: SyncTable, row: Row) => void;
   upsertMany: (table: SyncTable, rows: Row[]) => void;
   remove: (table: SyncTable, id: string) => void;
   updateProfile: (patch: Partial<Profile>) => void;
+  restore: (incoming: Dataset) => number;
+  markBackedUp: () => void;
   signOut: () => Promise<void>;
+  eraseDevice: () => Promise<void>;
   onWriteError: (handler: (message: string) => void) => () => void;
 }
 
@@ -70,425 +92,636 @@ export function useStore(): StoreApi {
   return ctx;
 }
 
-/** The dataset alone — the common case, and it avoids re-render churn. */
 export function useData(): Dataset {
   return useStore().data;
 }
 
-export function DataProvider({
-  children,
-  userId,
-  email,
-}: {
-  children: ReactNode;
-  userId: string;
+interface Account {
+  id: string;
   email: string | null;
-}) {
-  const supabase = useMemo(() => getSupabase(), []);
-  const [data, setData] = useState<Dataset>(EMPTY_DATASET);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [sync, setSync] = useState<SyncState>('idle');
-  const [pending, setPending] = useState(0);
-  const [online, setOnline] = useState(true);
+}
 
-  // Mutable mirrors so the flush loop never closes over stale React state.
-  const queueRef = useRef<Mutation[]>([]);
-  const dataRef = useRef<Dataset>(EMPTY_DATASET);
+const PAGE = 1000;
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<DeviceState | null>(null);
+  const [sync, setSync] = useState<SyncState>('idle');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [online, setOnline] = useState(true);
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [conflict, setConflict] = useState<Account | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
+  const stateRef = useRef<DeviceState | null>(null);
+  const accountRef = useRef<Account | null>(null);
   const flushingRef = useRef(false);
-  const inFlightIds = useRef<Set<string>>(new Set());
+  const refreshingRef = useRef(false);
+  const linkingRef = useRef(false);
+  const erasedRef = useRef(false);
+  /** Writes made while a download is in flight, replayed on top of it. */
+  const journalRef = useRef<Mutation[] | null>(null);
+  const channelRef = useRef<BroadcastChannel | null>(null);
   const errorHandlers = useRef<Set<(m: string) => void>>(new Set());
 
-  const setDataBoth = useCallback(
-    (updater: (prev: Dataset) => Dataset) => {
-      setData((prev) => {
-        const next = updater(prev);
-        dataRef.current = next;
-        return next;
-      });
-    },
+  const supabase = useMemo<SupabaseClient | null>(
+    // Never during static prerendering, which has no cookies to read.
+    () => (isSupabaseConfigured && typeof window !== 'undefined' ? getSupabase() : null),
     [],
   );
 
-  const reportWriteError = useCallback((message: string) => {
+  const report = useCallback((message: string) => {
     for (const handler of errorHandlers.current) handler(message);
   }, []);
 
-  const onWriteError = useCallback((handler: (message: string) => void) => {
+  const onWriteError = useCallback((handler: (m: string) => void) => {
     errorHandlers.current.add(handler);
     return () => {
       errorHandlers.current.delete(handler);
     };
   }, []);
 
-  // ---------------------------------------------------------------------------
-  // Initial load: cache first (instant paint), then the network.
-  // ---------------------------------------------------------------------------
-  const fetchAll = useCallback(
-    async (client: SupabaseClient): Promise<Dataset> => {
-      const since = addDays(todayISO(), -HISTORY_DAYS);
-
-      const [profileResult, ...tableResults] = await Promise.all([
-        client.from('profiles').select('*').eq('id', userId).maybeSingle(),
-        ...SYNC_TABLES.map((table) => {
-          const dateColumn = DATED_TABLES[table];
-          const query = client.from(table).select('*').eq('user_id', userId);
-          return dateColumn ? query.gte(dateColumn, since) : query;
-        }),
-      ]);
-
-      if (profileResult.error) throw profileResult.error;
-
-      let next: Dataset = { ...EMPTY_DATASET, profile: (profileResult.data as Profile | null) ?? null };
-      SYNC_TABLES.forEach((table, i) => {
-        const result = tableResults[i];
-        if (!result) return;
-        if (result.error) throw result.error;
-        next = { ...next, [TABLE_SPECS[table].key]: (result.data ?? []) as unknown[] } as Dataset;
-      });
-      return next;
+  /** The only way state changes: update memory, then persist. */
+  const commit = useCallback(
+    (update: (s: DeviceState) => DeviceState) => {
+      const current = stateRef.current;
+      if (!current || erasedRef.current) return;
+      const next = update(current);
+      stateRef.current = next;
+      setState(next);
+      void saveState(next, () => report('This device could not save. Free up some storage.')).then(() =>
+        channelRef.current?.postMessage('changed'),
+      );
     },
-    [userId],
+    [report],
   );
 
-  const refresh = useCallback(async () => {
-    try {
-      setSync('syncing');
-      const fresh = await fetchAll(supabase);
-      // Replay anything still queued on top of the server truth so an offline
-      // edit is not visually undone by a refresh that has not yet included it.
-      let merged = fresh;
-      for (const mutation of queueRef.current) {
-        if (mutation.op === 'upsert') merged = applyUpsert(merged, mutation.table, mutation.row);
-        else if (mutation.op === 'delete') merged = applyDelete(merged, mutation.table, mutation.rowId);
-        else merged = applyProfile(merged, mutation.patch as Partial<Profile>);
-      }
-      setDataBoth(() => merged);
-      writeCache(userId, merged);
-      setLoadError(null);
-      setSync('idle');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not reach the server.';
-      setSync(navigator.onLine === false ? 'offline' : 'error');
-      // Only a hard failure with nothing cached is fatal to the screen.
-      if (dataRef.current === EMPTY_DATASET) setLoadError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchAll, setDataBoth, supabase, userId]);
+  /** The session to sync with, or null if syncing is not currently possible. */
+  const liveAccount = useCallback((): Account | null => {
+    const acc = accountRef.current;
+    return acc && stateRef.current?.meta.accountId === acc.id ? acc : null;
+  }, []);
 
-  useEffect(() => {
-    queueRef.current = loadOutbox(userId);
-    setPending(queueRef.current.length);
-
-    const cached = readCache(userId);
-    if (cached) {
-      setDataBoth(() => cached.data);
-      setLoading(false);
-    }
-    void refresh();
-    // `refresh` is stable for a given userId.
-  }, [refresh, setDataBoth, userId]);
+  const fail = useCallback((error: unknown) => {
+    const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+    setSync(offline ? 'offline' : 'error');
+    setSyncError(offline ? null : describeError(error));
+  }, []);
 
   // ---------------------------------------------------------------------------
-  // Outbox
+  // Upload
   // ---------------------------------------------------------------------------
-  const persistQueue = useCallback(() => {
-    saveOutbox(userId, queueRef.current);
-    setPending(queueRef.current.length);
-  }, [userId]);
-
   const flush = useCallback(async () => {
-    if (flushingRef.current) return;
-    if (queueRef.current.length === 0) {
-      setSync((s) => (s === 'syncing' ? 'idle' : s));
-      return;
-    }
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const acc = liveAccount();
+    if (!supabase || !acc || flushingRef.current) return;
+    if (!navigator.onLine) {
       setSync('offline');
       return;
     }
-
     flushingRef.current = true;
-    setSync('syncing');
-
+    let rejected = 0;
     try {
-      queueRef.current = coalesce(queueRef.current);
-      persistQueue();
+      // Without a session supabase-js falls back to the anon key; never do that.
+      const { data: auth } = await supabase.auth.getSession();
+      if (auth.session?.user.id !== acc.id) return;
 
-      while (queueRef.current.length > 0) {
-        const mutation = queueRef.current[0] as Mutation;
-        inFlightIds.current.add(mutation.id);
-
+      let oneByOne = false;
+      while (liveAccount()) {
+        commit((s) => (s.queue.length > 1 ? { ...s, queue: coalesce(s.queue) } : s));
+        const queue = stateRef.current?.queue ?? [];
+        if (queue.length === 0) break;
+        const batch = oneByOne ? queue.slice(0, 1) : nextBatch(queue);
+        const ids = new Set(batch.map((m) => m.id));
+        setSync('syncing');
         try {
-          await send(supabase, mutation, userId, (table, rows) => {
-            // Reconcile with what the server actually stored — its ids and
-            // server-side defaults win over the optimistic guess.
-            setDataBoth((prev) => applyUpsertMany(prev, table, rows));
+          const stored = await send(supabase, batch, acc.id);
+          commit((s) => {
+            const rest = s.queue.filter((m) => !ids.has(m.id));
+            let data = s.data;
+            // Adopt the server's copy unless a newer local edit is waiting.
+            const first = batch[0];
+            if (first?.op === 'upsert') {
+              for (const row of stored) {
+                const key = naturalKey(first.table, row);
+                const shadowed = rest.some(
+                  (m) => m.op === 'upsert' && m.table === first.table && naturalKey(m.table, m.row) === key,
+                );
+                if (!shadowed) data = applyUpsert(data, first.table, row);
+              }
+            }
+            return { ...s, data, queue: rest, meta: { ...s.meta, lastSyncedAt: new Date().toISOString() } };
           });
-          queueRef.current = queueRef.current.slice(1);
-          persistQueue();
         } catch (error) {
-          if (isRetryable(error)) {
-            // Leave it at the head of the queue and try again later.
-            setSync(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error');
+          if (isRetryableError(error)) {
+            fail(error);
             return;
           }
-          // Permanent failure: drop it so it cannot wedge everything behind it,
-          // tell the user, and resynchronise from the server.
-          queueRef.current = queueRef.current.slice(1);
-          persistQueue();
-          const message = error instanceof Error ? error.message : 'A change could not be saved.';
-          reportWriteError(message);
-          void refresh();
-        } finally {
-          inFlightIds.current.delete(mutation.id);
+          if (batch.length > 1) {
+            oneByOne = true;
+            continue;
+          }
+          rejected += 1;
+          commit((s) => ({
+            ...s,
+            queue: s.queue.filter((m) => !ids.has(m.id)),
+            failed: [
+              ...s.failed,
+              { mutation: batch[0] as Mutation, message: describeError(error), at: Date.now() },
+            ],
+          }));
         }
       }
-
-      writeCache(userId, dataRef.current);
       setSync('idle');
+      setSyncError(null);
+    } catch (error) {
+      fail(error);
     } finally {
       flushingRef.current = false;
-    }
-  }, [persistQueue, refresh, reportWriteError, setDataBoth, supabase, userId]);
-
-  const enqueue = useCallback(
-    (mutation: Mutation) => {
-      queueRef.current = [...queueRef.current, mutation];
-      persistQueue();
-      writeCache(userId, dataRef.current);
-      void flush();
-    },
-    [flush, persistQueue, userId],
-  );
-
-  // ---------------------------------------------------------------------------
-  // Public mutation API — every call applies locally first, then queues.
-  // ---------------------------------------------------------------------------
-  const upsert = useCallback(
-    (table: SyncTable, row: Row) => {
-      /**
-       * Timestamps are stamped locally even though Postgres owns them.
-       *
-       * They are stripped again by forWrite() before the row is sent, so the
-       * database still decides the real values. But the row lives in local state
-       * from the instant it is created, and code that reads it — streak scanning
-       * from created_at, task ordering by created_at — must not be handed
-       * `undefined`. Leaving them unset crashed the dashboard the moment
-       * onboarding created its first habit.
-       */
-      const now = new Date().toISOString();
-      const spec = TABLE_SPECS[table];
-      const complete = { ...row, user_id: userId } as Row;
-      for (const column of spec.serverOwned) {
-        if (complete[column] === undefined || complete[column] === null) {
-          complete[column] = now;
-        }
+      if (rejected > 0) {
+        report(
+          `${rejected} change${rejected === 1 ? '' : 's'} could not be backed up. ` +
+            'It is safe on this device — see Settings.',
+        );
       }
+    }
+  }, [commit, fail, liveAccount, report, supabase]);
 
-      setDataBoth((prev) => applyUpsert(prev, table, complete));
-      enqueue({ id: newId(), at: Date.now(), op: 'upsert', table, row: complete });
+  // ---------------------------------------------------------------------------
+  // Download
+  // ---------------------------------------------------------------------------
+  const refresh = useCallback(async () => {
+    const acc = liveAccount();
+    if (!supabase || !acc || refreshingRef.current) return;
+    refreshingRef.current = true;
+    try {
+      await flush();
+      const { data: auth } = await supabase.auth.getSession();
+      if (auth.session?.user.id !== acc.id) return;
+      journalRef.current = [];
+      const remote = await fetchRemote(supabase, acc.id);
+      const journal = journalRef.current ?? [];
+      commit((s) => {
+        const merged = replay({ ...remote, profile: remote.profile ?? s.data.profile }, [
+          ...s.failed.map((f) => f.mutation),
+          ...s.queue,
+          ...journal,
+        ]);
+        return { ...s, data: merged, meta: { ...s.meta, lastSyncedAt: new Date().toISOString() } };
+      });
+      if ((stateRef.current?.queue.length ?? 0) === 0) {
+        setSync('idle');
+        setSyncError(null);
+      }
+    } catch (error) {
+      fail(error);
+    } finally {
+      journalRef.current = null;
+      refreshingRef.current = false;
+    }
+  }, [commit, fail, flush, liveAccount, supabase]);
+
+  // ---------------------------------------------------------------------------
+  // Linking a device to an account
+  // ---------------------------------------------------------------------------
+  const link = useCallback(
+    async (acc: Account, choice: 'merge' | 'replace') => {
+      if (!supabase || linkingRef.current) return;
+      linkingRef.current = true;
+      setSync('syncing');
+      try {
+        const remote = await fetchRemote(supabase, acc.id);
+        commit((s) => {
+          const local = s.data;
+          const uploads: Mutation[] =
+            choice === 'merge'
+              ? planMerge(local, remote).map(({ table, row }) => ({
+                  id: newId(),
+                  at: Date.now(),
+                  op: 'upsert' as const,
+                  table,
+                  row: { ...row, user_id: acc.id },
+                }))
+              : [];
+          const mine = local.profile;
+          if (choice === 'merge' && mine?.onboarded_at && !remote.profile?.onboarded_at) {
+            uploads.push({ id: newId(), at: Date.now(), op: 'profile', patch: profileSettings(mine) });
+          }
+          const profile = remote.profile ?? (mine ? { ...mine, id: acc.id } : null);
+          return {
+            ...s,
+            data: replay({ ...remote, profile }, uploads),
+            queue: uploads,
+            failed: [],
+            meta: { ...s.meta, accountId: acc.id, accountEmail: acc.email },
+          };
+        });
+        setConflict(null);
+        await flush();
+        setSync((current) => (current === 'syncing' ? 'idle' : current));
+      } catch (error) {
+        fail(error);
+      } finally {
+        linkingRef.current = false;
+      }
     },
-    [enqueue, setDataBoth, userId],
+    [commit, fail, flush, supabase],
   );
 
-  const upsertMany = useCallback(
-    (table: SyncTable, rows: Row[]) => {
-      for (const row of rows) upsert(table, row);
+  const onAccount = useCallback(
+    async (next: Account | null) => {
+      accountRef.current = next;
+      setAccount(next);
+      const current = stateRef.current;
+      if (!next || !current) {
+        setConflict(null);
+        setRestoring(false);
+        return;
+      }
+      const linked = current.meta.accountId;
+      if (linked === next.id) {
+        commit((s) => ({ ...s, meta: { ...s.meta, accountEmail: next.email } }));
+        await refresh();
+      } else if (linked === null || !hasUserContent(current.data)) {
+        await link(next, 'merge');
+      } else {
+        setConflict(next);
+      }
+      setRestoring(false);
     },
-    [upsert],
-  );
-
-  const remove = useCallback(
-    (table: SyncTable, id: string) => {
-      setDataBoth((prev) => applyDelete(prev, table, id));
-      enqueue({ id: newId(), at: Date.now(), op: 'delete', table, rowId: id });
-    },
-    [enqueue, setDataBoth],
-  );
-
-  const updateProfile = useCallback(
-    (patch: Partial<Profile>) => {
-      setDataBoth((prev) => applyProfile(prev, patch));
-      enqueue({ id: newId(), at: Date.now(), op: 'profile', patch: patch as Record<string, unknown> });
-    },
-    [enqueue, setDataBoth],
+    [commit, link, refresh],
   );
 
   // ---------------------------------------------------------------------------
-  // Connectivity
+  // Boot: load from the device first; the network is never in the way.
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    const update = () => {
-      const next = navigator.onLine;
-      setOnline(next);
-      if (next) {
-        void flush();
-        void refresh();
-      } else {
-        setSync('offline');
+    let cancelled = false;
+    void (async () => {
+      const loaded = await loadState();
+      if (cancelled) return;
+      stateRef.current = loaded;
+      // A signed-in browser on an empty device is restoring, not onboarding.
+      if (
+        supabase &&
+        !loaded.data.profile?.onboarded_at &&
+        !hasUserContent(loaded.data) &&
+        document.cookie.includes('sb-')
+      ) {
+        setRestoring(true);
+        setTimeout(() => setRestoring(false), 8000);
       }
+      setState(loaded);
+      void saveState(loaded);
+      setOnline(navigator.onLine);
+      setPersisted(await requestPersistence());
+    })();
+    return () => {
+      cancelled = true;
     };
-    setOnline(navigator.onLine);
+  }, [supabase]);
+
+  const ready = state !== null;
+
+  useEffect(() => {
+    if (!supabase || !ready) return;
+    let healed = false;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // Calling back into the auth client from here deadlocks it; defer.
+      setTimeout(() => {
+        const user = session?.user;
+        if (user) {
+          if (accountRef.current?.id === user.id && event !== 'USER_UPDATED') return;
+          void onAccount({ id: user.id, email: user.email ?? null });
+          return;
+        }
+        void onAccount(null);
+        // Older builds stored the session in cookies the page could not read.
+        if (!healed && event === 'INITIAL_SESSION') {
+          healed = true;
+          void healSession().then(async (count) => {
+            if (!count) return;
+            const { data: again } = await supabase.auth.getSession();
+            const u = again.session?.user;
+            if (u) void onAccount({ id: u.id, email: u.email ?? null });
+          });
+        }
+      }, 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [onAccount, ready, supabase]);
+
+  // Keep several open tabs in step.
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(CHANNEL);
+    channelRef.current = channel;
+    channel.onmessage = () => {
+      void loadState().then((next) => {
+        stateRef.current = next;
+        setState(next);
+      });
+    };
+    return () => {
+      channelRef.current = null;
+      channel.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    const update = () => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine) void refresh();
+      else setSync('offline');
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = setInterval(() => {
+      if ((stateRef.current?.queue.length ?? 0) > 0) void flush();
+    }, 20_000);
     return () => {
       window.removeEventListener('online', update);
       window.removeEventListener('offline', update);
-    };
-  }, [flush, refresh]);
-
-  // Returning to the tab is the moment a stale dashboard is most obvious, and
-  // it is also when a phone that slept through a flush needs to catch up.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      void flush();
-      void refresh();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', onVisible);
-    return () => {
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', onVisible);
+      clearInterval(timer);
     };
   }, [flush, refresh]);
 
-  // A slow retry for writes stranded by a connection that came back without
-  // firing an `online` event (common on mobile).
+  // Live updates from the user's other devices.
+  const liveId = account && state?.meta.accountId === account.id ? account.id : null;
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (queueRef.current.length > 0) void flush();
-    }, 20_000);
-    return () => clearInterval(timer);
-  }, [flush]);
-
-  // ---------------------------------------------------------------------------
-  // Realtime — the other half of cross-device sync.
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    let channel: RealtimeChannel | null = null;
-
-    channel = supabase.channel(`grind:${userId}`);
-
+    if (!supabase || !liveId) return;
+    let channel: RealtimeChannel = supabase.channel(`grind:${liveId}`);
     for (const table of SYNC_TABLES) {
       channel = channel.on(
         'postgres_changes',
-        { event: '*', schema: 'public', table, filter: `user_id=eq.${userId}` },
+        { event: '*', schema: 'public', table, filter: `user_id=eq.${liveId}` },
         (payload) => {
           if (payload.eventType === 'DELETE') {
             const id = (payload.old as { id?: string } | null)?.id;
-            if (id) setDataBoth((prev) => applyDelete(prev, table, id));
+            if (id) commit((s) => ({ ...s, data: applyDelete(s.data, table, id) }));
             return;
           }
           const row = payload.new as Row | null;
           if (!row?.id) return;
-          // Do not let an echo of our own write overwrite a newer local edit
-          // that is still queued behind it.
-          const key = naturalKey(table, row);
-          const shadowed = queueRef.current.some(
-            (m) =>
-              m.op === 'upsert' && m.table === table && (m.row.id === row.id || naturalKey(table, m.row) === key),
-          );
-          if (shadowed) return;
-          setDataBoth((prev) => applyUpsert(prev, table, row));
+          commit((s) => {
+            const key = naturalKey(table, row);
+            const shadowed = s.queue.some(
+              (m) => m.op === 'upsert' && m.table === table && (m.row.id === row.id || naturalKey(table, m.row) === key),
+            );
+            return shadowed ? s : { ...s, data: applyUpsert(s.data, table, row) };
+          });
         },
       );
     }
-
-    channel = channel.on(
-      'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
-      (payload) => {
-        const row = payload.new as Profile | null;
-        if (!row) return;
-        if (queueRef.current.some((m) => m.op === 'profile')) return;
-        setDataBoth((prev) => ({ ...prev, profile: row }));
-      },
-    );
-
     channel.subscribe();
-
     return () => {
-      if (channel) void supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
-  }, [setDataBoth, supabase, userId]);
+  }, [commit, liveId, supabase]);
 
-  // Persist the cache on the way out so a hard close loses nothing.
-  useEffect(() => {
-    const save = () => writeCache(userId, dataRef.current);
-    window.addEventListener('pagehide', save);
-    return () => {
-      window.removeEventListener('pagehide', save);
-      save();
-    };
-  }, [userId]);
+  // ---------------------------------------------------------------------------
+  // Mutations
+  // ---------------------------------------------------------------------------
+  const apply = useCallback(
+    (mutations: Mutation[]) => {
+      if (mutations.length === 0) return;
+      journalRef.current?.push(...mutations);
+      commit((s) => {
+        let queue = s.queue;
+        for (const m of mutations) {
+          if (m.op === 'delete') {
+            // Queued rows that pointed at a deleted parent can never upload.
+            queue = queue.filter(
+              (q) =>
+                !(q.op === 'upsert' &&
+                  ['habit_id', 'task_id', 'goal_id', 'parent_id'].some((c) => q.row[c] === m.rowId)),
+            );
+          }
+          if (s.meta.accountId) queue = [...queue, m];
+        }
+        return { ...s, data: replay(s.data, mutations), queue };
+      });
+      void flush();
+    },
+    [commit, flush],
+  );
+
+  const toUpsert = useCallback((table: SyncTable, row: Row): Mutation => {
+    const current = stateRef.current as DeviceState;
+    const now = new Date().toISOString();
+    const existing = rowsOf(current.data, table).find((r) => r.id === row.id);
+    const complete: Row = { ...row, user_id: current.meta.accountId ?? current.meta.deviceId };
+    complete['created_at'] ??= existing?.['created_at'] ?? now;
+    if (TABLE_SPECS[table].serverOwned.includes('updated_at')) complete['updated_at'] = now;
+    return { id: newId(), at: Date.now(), op: 'upsert', table, row: complete };
+  }, []);
+
+  const upsert = useCallback(
+    (table: SyncTable, row: Row) => apply([toUpsert(table, row)]),
+    [apply, toUpsert],
+  );
+
+  const upsertMany = useCallback(
+    (table: SyncTable, rows: Row[]) => apply(rows.map((row) => toUpsert(table, row))),
+    [apply, toUpsert],
+  );
+
+  const remove = useCallback(
+    (table: SyncTable, id: string) => apply([{ id: newId(), at: Date.now(), op: 'delete', table, rowId: id }]),
+    [apply],
+  );
+
+  const updateProfile = useCallback(
+    (patch: Partial<Profile>) =>
+      apply([{ id: newId(), at: Date.now(), op: 'profile', patch: patch as Record<string, unknown> }]),
+    [apply],
+  );
+
+  const restore = useCallback(
+    (incoming: Dataset): number => {
+      const current = stateRef.current;
+      if (!current) return 0;
+      const owner = current.meta.accountId ?? current.meta.deviceId;
+      const mutations: Mutation[] = planMerge(incoming, current.data).map(({ table, row }) => ({
+        id: newId(),
+        at: Date.now(),
+        op: 'upsert',
+        table,
+        row: { ...row, user_id: owner },
+      }));
+      const added = mutations.length;
+      if (incoming.profile?.onboarded_at && !current.data.profile?.onboarded_at) {
+        mutations.push({ id: newId(), at: Date.now(), op: 'profile', patch: profileSettings(incoming.profile) });
+      }
+      apply(mutations);
+      return added;
+    },
+    [apply],
+  );
+
+  const retryFailed = useCallback(() => {
+    commit((s) => ({ ...s, queue: [...s.queue, ...s.failed.map((f) => f.mutation)], failed: [] }));
+    void flush();
+  }, [commit, flush]);
+
+  const markBackedUp = useCallback(() => {
+    commit((s) => ({ ...s, meta: { ...s.meta, lastBackupAt: new Date().toISOString() } }));
+  }, [commit]);
+
+  const resolveConflict = useCallback(
+    async (choice: 'merge' | 'replace') => {
+      if (conflict) await link(conflict, choice);
+    },
+    [conflict, link],
+  );
 
   const signOut = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut({ scope: 'local' });
+    accountRef.current = null;
+    setAccount(null);
+    setConflict(null);
+    setSync('idle');
+    setSyncError(null);
+  }, [supabase]);
+
+  const eraseDevice = useCallback(async () => {
+    erasedRef.current = true;
     try {
-      await supabase.auth.signOut();
+      await supabase?.auth.signOut({ scope: 'local' });
     } finally {
-      // Clear last: a shared laptop must not keep one account's data readable
-      // to whoever signs in next.
-      clearAllCaches();
-      window.location.assign('/login');
+      await eraseState();
+      window.location.assign('/onboarding');
     }
   }, [supabase]);
 
-  const api = useMemo<StoreApi>(
-    () => ({
-      data,
-      userId,
-      email,
-      loading,
-      loadError,
+  const cloud: CloudStatus = !state?.meta.accountId ? 'off' : liveId ? 'on' : 'signed_out';
+
+  const api = useMemo<StoreApi | null>(() => {
+    if (!state) return null;
+    return {
+      data: state.data,
+      userId: state.meta.accountId ?? state.meta.deviceId,
+      email: account?.email ?? state.meta.accountEmail,
+      loading: false,
+      cloud,
+      configured: isSupabaseConfigured,
       sync,
-      pending,
+      syncError,
+      pending: state.queue.length,
+      failed: state.failed,
       online,
+      persisted,
+      lastBackupAt: state.meta.lastBackupAt,
+      lastSyncedAt: state.meta.lastSyncedAt,
+      conflict: conflict ? { email: conflict.email } : null,
+      resolveConflict,
       refresh,
+      retryFailed,
       upsert,
       upsertMany,
       remove,
       updateProfile,
+      restore,
+      markBackedUp,
       signOut,
+      eraseDevice,
       onWriteError,
-    }),
-    [
-      data, userId, email, loading, loadError, sync, pending, online,
-      refresh, upsert, upsertMany, remove, updateProfile, signOut, onWriteError,
-    ],
-  );
+    };
+  }, [
+    state, account, cloud, sync, syncError, online, persisted, conflict, resolveConflict, refresh,
+    retryFailed, upsert, upsertMany, remove, updateProfile, restore, markBackedUp, signOut,
+    eraseDevice, onWriteError,
+  ]);
+
+  if (!api || restoring) return <Splash label={restoring ? 'Restoring your data…' : null} />;
 
   return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>;
 }
 
-/** Performs one mutation against Supabase. */
-async function send(
-  supabase: SupabaseClient,
-  mutation: Mutation,
-  userId: string,
-  reconcile: (table: SyncTable, rows: Row[]) => void,
-): Promise<void> {
-  if (mutation.op === 'profile') {
-    const { error } = await supabase.from('profiles').update(mutation.patch).eq('id', userId);
+function Splash({ label }: { label: string | null }) {
+  return (
+    <div className="min-h-[100dvh] grid place-items-center px-6" aria-busy>
+      <div className="flex flex-col items-center gap-3">
+        <div className="size-9 rounded-full border-[3px] border-line-strong border-t-ink animate-spin" />
+        <p className="text-[13px] text-ink-3">{label ?? 'Opening your day…'}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The profile fields that are the user's choices (not server bookkeeping). */
+function profileSettings(p: Profile): Record<string, unknown> {
+  const { display_name, theme, week_starts_on, show_daily_score, reduce_motion, onboarded_at, vacation_until, timezone } = p;
+  return { display_name, theme, week_starts_on, show_daily_score, reduce_motion, onboarded_at, vacation_until, timezone };
+}
+
+/** Re-issues auth cookies an older build marked httpOnly. Returns how many. */
+async function healSession(): Promise<number> {
+  try {
+    const res = await fetch('/auth/heal', { method: 'POST' });
+    if (!res.ok) return 0;
+    const body = (await res.json()) as { healed?: number };
+    return body.healed ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Every row the account has, paged past Supabase's 1000-row cap. */
+async function fetchRemote(supabase: SupabaseClient, accountId: string): Promise<Dataset> {
+  const profile = await supabase.from('profiles').select('*').eq('id', accountId).maybeSingle();
+  if (profile.error) throw profile.error;
+
+  let data: Dataset = { ...emptyDataset(), profile: (profile.data as Profile | null) ?? null };
+  await Promise.all(
+    SYNC_TABLES.map(async (table) => {
+      const rows: unknown[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const page = await supabase
+          .from(table)
+          .select('*')
+          .eq('user_id', accountId)
+          .order('id')
+          .range(from, from + PAGE - 1);
+        if (page.error) throw page.error;
+        rows.push(...(page.data ?? []));
+        if ((page.data?.length ?? 0) < PAGE) break;
+      }
+      data = { ...data, [TABLE_SPECS[table].key]: rows } as Dataset;
+    }),
+  );
+  return data;
+}
+
+/** Sends one batch. Returns the rows the server stored. */
+async function send(supabase: SupabaseClient, batch: Mutation[], accountId: string): Promise<Row[]> {
+  const first = batch[0] as Mutation;
+
+  if (first.op === 'profile') {
+    const { error } = await supabase.from('profiles').update(first.patch).eq('id', accountId);
     if (error) throw error;
-    return;
+    return [];
   }
 
-  if (mutation.op === 'delete') {
-    const { error } = await supabase.from(mutation.table).delete().eq('id', mutation.rowId);
+  if (first.op === 'delete') {
+    const { error } = await supabase.from(first.table).delete().eq('id', first.rowId);
     if (error) throw error;
-    return;
+    return [];
   }
 
-  const target = conflictTarget(mutation.table);
-  const payload = forWrite(mutation.table, mutation.row);
+  const payload = batch.map((m) =>
+    forWrite(first.table, { ...(m as Extract<Mutation, { op: 'upsert' }>).row, user_id: accountId }),
+  );
+  const target = conflictTarget(first.table);
   const { data, error } = await supabase
-    .from(mutation.table)
+    .from(first.table)
     .upsert(payload, target ? { onConflict: target } : undefined)
     .select();
-
   if (error) throw error;
-  if (data && data.length > 0) reconcile(mutation.table, data as Row[]);
+  return (data ?? []) as Row[];
 }

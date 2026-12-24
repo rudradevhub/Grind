@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+// Zod probes for `eval` to compile faster parsers; the Content Security Policy
+// forbids it, so say so up front instead of logging a violation on every load.
+z.config({ jitless: true });
+
 /**
  * Client-side validation.
  *
@@ -95,7 +99,7 @@ export function authErrorMessage(
     return 'Too many attempts. Wait a minute and try again.';
   }
   if (raw.includes('failed to fetch') || raw.includes('network')) {
-    return 'Could not reach the server. Check your connection.';
+    return 'Could not reach the cloud server. You can keep using Grind without an account; your data is saved on this device.';
   }
   if (raw.includes('same password')) {
     return 'That is already your password. Choose a different one.';

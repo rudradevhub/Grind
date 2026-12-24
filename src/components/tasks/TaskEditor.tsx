@@ -14,6 +14,8 @@ import { addDays, todayISO, weekdayNarrow, weekdayOrder } from '@/lib/domain/dat
 import { subtasksOf } from '@/lib/domain/derive';
 import type { ISODate, Task, TaskRecurKind } from '@/lib/types';
 
+const NEW_CATEGORY = '__new__';
+
 const PRIORITIES = [
   { value: '0', label: 'None' },
   { value: '1', label: 'Low' },
@@ -48,6 +50,15 @@ export function TaskEditor({
   const [error, setError] = useState<string | null>(null);
 
   const editing = Boolean(task);
+  const [newCategory, setNewCategory] = useState<string | null>(null);
+
+  function addCategory() {
+    const trimmed = newCategory?.trim();
+    if (!trimmed) return;
+    const existing = data.taskCategories.find((c) => c.name.toLowerCase() === trimmed.toLowerCase());
+    setCategoryId(existing?.id ?? actions.createCategory(trimmed));
+    setNewCategory(null);
+  }
   const weekStartsOn = data.profile?.week_starts_on ?? 1;
   const subtasks = task ? subtasksOf(data, task.id) : [];
 
@@ -61,6 +72,7 @@ export function TaskEditor({
     setRecur(task?.recur_kind ?? 'none');
     setRecurDays(task?.recur_days ?? []);
     setSubtaskDraft('');
+    setNewCategory(null);
     setError(null);
   }, [open, task, defaultDue]);
 
@@ -180,17 +192,47 @@ export function TaskEditor({
             </div>
             <Field label="Category">
               {({ id }) => (
-                <Select id={id} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <Select
+                  id={id}
+                  value={categoryId}
+                  onChange={(e) => {
+                    if (e.target.value === NEW_CATEGORY) setNewCategory('');
+                    else setCategoryId(e.target.value);
+                  }}
+                >
                   <option value="">None</option>
                   {data.taskCategories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
                   ))}
+                  <option value={NEW_CATEGORY}>+ New category…</option>
                 </Select>
               )}
             </Field>
           </div>
+
+          {newCategory !== null ? (
+            <div className="flex gap-2">
+              <Input
+                autoFocus
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                placeholder="e.g. College"
+                aria-label="New category name"
+                maxLength={60}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCategory();
+                  }
+                }}
+              />
+              <Button variant="secondary" onClick={addCategory} disabled={!newCategory.trim()}>
+                Add
+              </Button>
+            </div>
+          ) : null}
 
           <div>
             <p className="text-[13px] font-medium text-ink-2 mb-2">Repeat</p>

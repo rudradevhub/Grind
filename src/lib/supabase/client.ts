@@ -7,8 +7,9 @@
  * open a new realtime websocket each time and lose the auth listener, so the
  * module-level singleton is load-bearing rather than an optimisation.
  *
- * Sessions are persisted in cookies (not localStorage) via @supabase/ssr, so the
- * Next middleware can read them and gate routes before any JavaScript runs.
+ * The session is kept in cookies the page can read (via @supabase/ssr). They must
+ * never be rewritten as httpOnly: this code would then see no session and send
+ * every request anonymously.
  */
 
 import { createBrowserClient } from '@supabase/ssr';

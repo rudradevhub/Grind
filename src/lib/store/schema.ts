@@ -24,37 +24,42 @@ export interface TableSpec {
    * reconciles by natural key rather than ending up with two rows for one day.
    */
   conflict: string[] | null;
-  /** Columns Postgres owns. Stripped before every write so a stale local copy
-   *  can never overwrite a server-maintained timestamp. */
+  /**
+   * Columns Postgres owns, stripped before every write.
+   *
+   * `created_at` is deliberately NOT here. The device is the source of truth, so
+   * history uploaded from it has to keep its real creation time — otherwise every
+   * habit looks brand new on the server and streaks restart from the upload day.
+   */
   serverOwned: string[];
 }
 
 export const TABLE_SPECS: Record<SyncTable, TableSpec> = {
-  habits: { key: 'habits', conflict: null, serverOwned: ['created_at', 'updated_at'] },
+  habits: { key: 'habits', conflict: null, serverOwned: ['updated_at'] },
   habit_entries: {
     key: 'habitEntries',
     conflict: ['habit_id', 'date'],
-    serverOwned: ['created_at', 'updated_at'],
+    serverOwned: ['updated_at'],
   },
-  water_entries: { key: 'waterEntries', conflict: null, serverOwned: ['created_at'] },
-  task_categories: { key: 'taskCategories', conflict: null, serverOwned: ['created_at'] },
-  tasks: { key: 'tasks', conflict: null, serverOwned: ['created_at', 'updated_at'] },
-  goals: { key: 'goals', conflict: null, serverOwned: ['created_at', 'updated_at'] },
-  goal_links: { key: 'goalLinks', conflict: null, serverOwned: ['created_at'] },
+  water_entries: { key: 'waterEntries', conflict: null, serverOwned: [] },
+  task_categories: { key: 'taskCategories', conflict: null, serverOwned: [] },
+  tasks: { key: 'tasks', conflict: null, serverOwned: ['updated_at'] },
+  goals: { key: 'goals', conflict: null, serverOwned: ['updated_at'] },
+  goal_links: { key: 'goalLinks', conflict: null, serverOwned: [] },
   journal_entries: {
     key: 'journalEntries',
     conflict: ['user_id', 'date'],
-    serverOwned: ['created_at', 'updated_at'],
+    serverOwned: ['updated_at'],
   },
   gratitude_entries: {
     key: 'gratitudeEntries',
     conflict: ['user_id', 'date', 'position'],
-    serverOwned: ['created_at', 'updated_at'],
+    serverOwned: ['updated_at'],
   },
-  focus_sessions: { key: 'focusSessions', conflict: null, serverOwned: ['created_at', 'updated_at'] },
-  books: { key: 'books', conflict: null, serverOwned: ['created_at', 'updated_at'] },
-  reading_sessions: { key: 'readingSessions', conflict: null, serverOwned: ['created_at'] },
-  reminders: { key: 'reminders', conflict: null, serverOwned: ['created_at', 'updated_at'] },
+  focus_sessions: { key: 'focusSessions', conflict: null, serverOwned: ['updated_at'] },
+  books: { key: 'books', conflict: null, serverOwned: ['updated_at'] },
+  reading_sessions: { key: 'readingSessions', conflict: null, serverOwned: [] },
+  reminders: { key: 'reminders', conflict: null, serverOwned: ['updated_at'] },
 };
 
 export type Row = Record<string, unknown> & { id: string };

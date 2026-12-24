@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Check, Pencil } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
@@ -11,6 +12,7 @@ import { HabitIcon } from '@/components/ui/HabitIcon';
 import { Sheet } from '@/components/ui/Sheet';
 import { cn } from '@/lib/cn';
 import { useStore } from '@/lib/store/DataProvider';
+import { useRestore } from '@/components/system/useRestore';
 import { useActions } from '@/lib/store/actions';
 import { DEFAULT_GOALS, DEFAULT_HABITS, type HabitTemplate } from '@/lib/domain/defaultHabits';
 import { formatHabitValue } from '@/lib/domain/habits';
@@ -30,6 +32,8 @@ type Step = 0 | 1 | 2;
 export function OnboardingWizard() {
   const router = useRouter();
   const { data, loading } = useStore();
+  // A restored profile that finished setup sends us straight to the dashboard.
+  const restorer = useRestore();
   const actions = useActions();
 
   const [step, setStep] = useState<Step>(0);
@@ -164,7 +168,7 @@ export function OnboardingWizard() {
                 {[
                   'Habits, water, journalling, focus and reading in one place.',
                   'Rest days that do not break your streaks.',
-                  'Works offline and syncs across your phone and laptop.',
+                  'Saved on this device and works offline. No account needed.',
                 ].map((line) => (
                   <li key={line} className="flex items-start gap-3 text-[14.5px] text-ink-2">
                     <Check aria-hidden className="size-4 text-success shrink-0 mt-0.5" />
@@ -172,6 +176,19 @@ export function OnboardingWizard() {
                   </li>
                 ))}
               </ul>
+
+              <p className="mt-8 text-[13.5px] text-ink-3">
+                Used Grind before?{' '}
+                <button type="button" onClick={restorer.choose} className="text-ink underline underline-offset-2">
+                  Restore a backup
+                </button>{' '}
+                or{' '}
+                <Link href="/login" className="text-ink underline underline-offset-2">
+                  sign in
+                </Link>
+                .
+              </p>
+              {restorer.element}
             </div>
           ) : null}
 

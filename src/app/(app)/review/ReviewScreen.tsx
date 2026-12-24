@@ -182,7 +182,7 @@ export function ReviewScreen() {
 
           {/* ---- Wins ---- */}
           <Card className="p-4 sm:p-5">
-            <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">Wins</h2>
+            <h2 className="text-[14px] font-semibold text-ink-2">Wins</h2>
             {review.wins.length === 0 ? (
               <p className="text-[14px] text-ink-2 mt-2 leading-relaxed">
                 Nothing hit 80% this week — that just means next week has room. Pick one habit to
@@ -214,7 +214,7 @@ export function ReviewScreen() {
           {/* ---- Needs work ---- */}
           {review.needsWork.length > 0 ? (
             <Card className="p-4 sm:p-5">
-              <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+              <h2 className="text-[14px] font-semibold text-ink-2">
                 Worth a look
               </h2>
               <ul className="mt-3 space-y-2.5">
@@ -241,7 +241,7 @@ export function ReviewScreen() {
             <div className="grid sm:grid-cols-2 gap-3">
               {review.bestHabit ? (
                 <Card inset>
-                  <p className="text-[12px] text-ink-3 uppercase tracking-[0.06em] font-semibold">
+                  <p className="text-[12px] text-ink-3 font-semibold">
                     Strongest habit
                   </p>
                   <p className="text-[17px] font-semibold mt-1.5 truncate">{review.bestHabit.habit.name}</p>
@@ -252,7 +252,7 @@ export function ReviewScreen() {
               ) : null}
               {review.weakestHabit ? (
                 <Card inset>
-                  <p className="text-[12px] text-ink-3 uppercase tracking-[0.06em] font-semibold">
+                  <p className="text-[12px] text-ink-3 font-semibold">
                     Needs the most attention
                   </p>
                   <p className="text-[17px] font-semibold mt-1.5 truncate">{review.weakestHabit.habit.name}</p>

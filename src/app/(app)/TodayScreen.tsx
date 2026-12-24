@@ -16,6 +16,9 @@ import { TaskRow } from '@/components/tasks/TaskRow';
 import { useStore } from '@/lib/store/DataProvider';
 import { useDaySummary, useDisplayName, useGrowth, useStreaks, useToday } from '@/lib/store/hooks';
 import { TreeMark } from '@/components/growth/Tree';
+import { WeekStrip } from '@/components/today/WeekStrip';
+import { BackupNudge } from '@/components/today/BackupNudge';
+import { StickyProgress } from '@/components/today/StickyProgress';
 import { encouragementFor } from '@/lib/domain/score';
 import { formatLongDate, partOfDay } from '@/lib/domain/dates';
 import { todayTasks } from '@/lib/domain/tasks';
@@ -39,6 +42,7 @@ export function TodayScreen() {
 
   const journalRef = useRef<HTMLDivElement>(null);
   const waterRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
 
   // Quick-add can deep-link straight to a section.
   const focusTarget = params.get('focus');
@@ -66,7 +70,7 @@ export function TodayScreen() {
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8">
       {/* ---- Header ---------------------------------------------------- */}
-      <header className="mb-5 sm:mb-7">
+      <header ref={headerRef} className="mb-5 sm:mb-6">
         <p className="text-[13px] text-ink-3">{formatLongDate(today)}</p>
         <h1 className="text-[26px] sm:text-[32px] font-semibold tracking-tight mt-0.5">
           {greeting}, {name}
@@ -75,6 +79,9 @@ export function TodayScreen() {
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-7 lg:items-start">
         <div className="min-w-0 space-y-6">
+          <WeekStrip />
+          <BackupNudge />
+
           {/* ---- Score ------------------------------------------------- */}
           {showScore ? (
             <Card className="p-4 sm:p-5">
@@ -216,6 +223,13 @@ export function TodayScreen() {
       </div>
 
       <div className="h-8" />
+
+      <StickyProgress
+        watch={headerRef}
+        done={summary.score.completed}
+        expected={summary.score.expected}
+        score={summary.score.overall}
+      />
 
       {sheet.openState ? (
         <HabitValueSheet

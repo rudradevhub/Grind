@@ -141,7 +141,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
 
       {waterHabit ? (
         <div className="mt-5">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3 mb-2">Water</p>
+          <p className="text-[14px] font-semibold text-ink-2 mb-2">Water</p>
           <div className="grid grid-cols-4 gap-2">
             {WATER_PRESETS.map((ml) => (
               <button
@@ -162,7 +162,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
       ) : null}
 
       <div className="mt-5">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3 mb-2">Add</p>
+        <p className="text-[14px] font-semibold text-ink-2 mb-2">Add</p>
         <div className="grid grid-cols-2 gap-2">
           {shortcuts.map((s) => {
             const Icon = s.icon;

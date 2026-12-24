@@ -12,6 +12,8 @@ import { Logo } from '@/components/brand/Logo';
 import { Sheet } from '@/components/ui/Sheet';
 import { QuickAdd } from '@/components/command/QuickAdd';
 import { CommandPalette } from '@/components/command/CommandPalette';
+import { ConflictSheet } from '@/components/system/ConflictSheet';
+import { useReminders } from '@/components/system/useReminders';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -23,7 +25,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   // Surface write failures the store could not resolve on its own.
-  useEffect(() => store.onWriteError((message) => toast.error(message)), [store, toast]);
+  const { onWriteError } = store;
+  useEffect(() => onWriteError((message) => toast.error(message)), [onWriteError, toast]);
+
+  useReminders();
 
   // Send a brand-new account through onboarding before it sees an empty dashboard.
   const needsOnboarding = Boolean(store.data.profile && !store.data.profile.onboarded_at);
@@ -108,6 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </Sheet>
 
+      <ConflictSheet />
       <QuickAdd open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
@@ -240,32 +246,35 @@ function BottomNav({
 }
 
 /**
- * A quiet strip that only appears when sync is not healthy. Nothing is shown in
- * the normal case — a permanent "synced" badge is noise.
+ * A quiet strip that only appears when cloud backup needs attention. Without an
+ * account there is nothing to sync, so it never appears at all.
  */
 function SyncBanner() {
-  const { sync, pending, refresh, online } = useStore();
-  if (sync === 'idle' || sync === 'syncing') return null;
+  const { cloud, sync, pending, refresh, online } = useStore();
+  if (cloud === 'off') return null;
 
-  const offline = sync === 'offline' || !online;
+  const offline = !online || sync === 'offline';
+  const signedOut = cloud === 'signed_out' && pending > 0;
+  if (!offline && sync !== 'error' && !signedOut) return null;
 
   return (
     <div
       role="status"
-      className={cn(
-        'flex items-center justify-center gap-2 px-4 py-2 text-[13px] shrink-0',
-        offline ? 'bg-surface-2 text-ink-2' : 'bg-danger-soft text-danger',
-      )}
+      className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 text-[13px] shrink-0 bg-surface-2 text-ink-2"
     >
       <CloudOff aria-hidden className="size-4 shrink-0" />
       <span>
         {offline
-          ? pending > 0
-            ? `Offline — ${pending} change${pending === 1 ? '' : 's'} will sync when you reconnect.`
-            : 'Offline — you can keep logging.'
-          : 'Could not reach the server.'}
+          ? 'Offline. Everything is saved on this device.'
+          : signedOut
+            ? 'Signed out. Changes are saved on this device.'
+            : 'Saved on this device. Cloud backup is not reachable.'}
       </span>
-      {!offline ? (
+      {signedOut ? (
+        <Link href="/login" className="font-medium underline underline-offset-2">
+          Sign in
+        </Link>
+      ) : !offline ? (
         <button
           type="button"
           onClick={() => void refresh()}

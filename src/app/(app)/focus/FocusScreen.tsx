@@ -13,6 +13,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Input } from '@/components/ui/Field';
 import { cn } from '@/lib/cn';
 import { useActions } from '@/lib/store/actions';
+import { notify } from '@/lib/notify';
 import { useStore } from '@/lib/store/DataProvider';
 import { useGrowth, useToday } from '@/lib/store/hooks';
 import { formatClock, formatDuration, lastNDays } from '@/lib/domain/dates';
@@ -135,12 +136,12 @@ export function FocusScreen() {
   useEffect(() => {
     if (state.phase === 'running' && remaining === 0 && !chimeRef.current) {
       chimeRef.current = true;
-      notify('Focus session complete', `${state.targetMinutes} minutes done. Take a break.`);
+      void notify('Focus session complete', `${state.targetMinutes} minutes done. Take a break.`);
       finish(elapsedSeconds);
       setState((s) => ({ ...s, phase: 'idle', startedAt: null, elapsed: 0, sessionStart: null }));
     }
     if (state.phase === 'break' && remaining === 0) {
-      notify('Break over', 'Ready for another round?');
+      void notify('Break over', 'Ready for another round?');
       setState((s) => ({ ...s, phase: 'idle', startedAt: null, elapsed: 0 }));
     }
     if (state.phase === 'idle') chimeRef.current = false;
@@ -326,7 +327,7 @@ export function FocusScreen() {
           <Tree growth={growth} size={168} className="shrink-0" />
 
           <div className="min-w-0 grow text-center sm:text-left">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+            <p className="text-[14px] font-semibold text-ink-2">
               Your grove
             </p>
             <h2 className="text-[22px] font-semibold tracking-tight mt-1">{growth.stage.name}</h2>
@@ -363,7 +364,7 @@ export function FocusScreen() {
         </Card>
       </div>
 
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3 mt-7 mb-2.5">
+      <h2 className="text-[14px] font-semibold text-ink-2 mt-7 mb-2.5">
         Today&rsquo;s sessions
       </h2>
       <Card className="overflow-hidden">
@@ -437,20 +438,4 @@ export function FocusScreen() {
       </Sheet>
     </div>
   );
-}
-
-/**
- * Best-effort completion notice.
- *
- * Only fires when permission has already been granted — this never prompts, and
- * it only works while the tab is alive. Genuinely scheduled reminders that fire
- * with the app closed need push infrastructure; see the README.
- */
-function notify(title: string, body: string): void {
-  try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    new Notification(title, { body, icon: '/icons/icon-192.png', tag: 'grind-focus' });
-  } catch {
-    /* notifications are a nicety, never a requirement */
-  }
 }

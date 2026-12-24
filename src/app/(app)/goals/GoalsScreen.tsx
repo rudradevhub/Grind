@@ -373,7 +373,7 @@ function LinkSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
 
   return (
     <Sheet open onClose={onClose} title={`Link to ${goal.name}`} size="lg">
-      <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3 mb-2">Habits</p>
+      <p className="text-[14px] font-semibold text-ink-2 mb-2">Habits</p>
       <div className="border border-line rounded-ctl overflow-hidden mb-5">
         {habits.length === 0 ? (
           <p className="px-4 py-6 text-center text-[14px] text-ink-2">No habits yet.</p>
@@ -407,7 +407,7 @@ function LinkSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
         )}
       </div>
 
-      <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3 mb-2">Open tasks</p>
+      <p className="text-[14px] font-semibold text-ink-2 mb-2">Open tasks</p>
       <div className="border border-line rounded-ctl overflow-hidden">
         {tasks.length === 0 ? (
           <p className="px-4 py-6 text-center text-[14px] text-ink-2">No open tasks.</p>

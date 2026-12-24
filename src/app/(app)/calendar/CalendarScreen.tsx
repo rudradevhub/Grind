@@ -219,7 +219,7 @@ export function CalendarScreen() {
           </Card>
 
           <section aria-label="Habits on this day">
-            <h3 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3 mb-2.5">
+            <h3 className="text-[14px] font-semibold text-ink-2 mb-2.5">
               Habits
             </h3>
             <Card className="overflow-hidden">
@@ -246,7 +246,7 @@ export function CalendarScreen() {
           </section>
 
           <section aria-label="Journal for this day">
-            <h3 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3 mb-2.5">
+            <h3 className="text-[14px] font-semibold text-ink-2 mb-2.5">
               Journal
             </h3>
             <JournalCard date={selected} readOnly={isFuture} />

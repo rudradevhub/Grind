@@ -14,6 +14,7 @@ import {
   dateRange,
   daysBetween,
   startOfWeek,
+  toISODate,
   weekDates,
 } from './dates';
 import { derivedTotalsFor, valueResolverFor, type DerivedIndex } from './derive';
@@ -403,7 +404,7 @@ export function weeklyReview(
     readingPages: elapsed.reduce((sum, s) => sum + s.readingPages, 0),
     booksFinished: data.books.filter((b) => b.finished_at && inWeek(b.finished_at)).length,
     tasksCompleted: data.tasks.filter(
-      (t) => t.completed_at !== null && inWeek(t.completed_at.slice(0, 10)),
+      (t) => t.completed_at !== null && inWeek(toISODate(new Date(t.completed_at))),
     ).length,
     summaries,
     delta: previousConsistency === null ? null : consistency - previousConsistency,
@@ -417,7 +418,7 @@ function min(a: ISODate, b: ISODate): ISODate {
 /** Days since the user first recorded anything — used to avoid empty-looking charts. */
 export function trackingSince(data: Dataset, today: ISODate): number {
   const dates: ISODate[] = [];
-  if (data.profile) dates.push(data.profile.created_at.slice(0, 10));
+  if (data.profile) dates.push(toISODate(new Date(data.profile.created_at)));
   for (const e of data.habitEntries) dates.push(e.date);
   for (const w of data.waterEntries) dates.push(w.date);
   if (dates.length === 0) return 0;

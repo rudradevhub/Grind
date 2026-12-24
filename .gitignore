@@ -20,3 +20,6 @@ coverage/
 .vitest/
 
 .vercel
+
+# Graphify output
+graphify-out/

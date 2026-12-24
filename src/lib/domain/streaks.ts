@@ -54,7 +54,11 @@ function scanStart(habit: Habit, opts: StreakOptions): ISODate {
   // A row created optimistically may not carry a server timestamp yet, and an
   // unparseable one would otherwise become "NaN-NaN-NaN" and throw further down.
   // Falling back to the scan floor is always safe: it can only widen the window.
-  const created = safeISODate(habit.created_at) ?? floor;
+  let created = safeISODate(habit.created_at) ?? floor;
+  // Days filled in from the calendar, before the habit existed here, count too.
+  for (const e of opts.allEntries) {
+    if (e.habit_id === habit.id && e.date < created) created = e.date;
+  }
   const explicit = opts.since;
   const candidate = explicit && explicit > created ? explicit : created;
   return candidate > floor ? candidate : floor;

@@ -1,5 +1,27 @@
 import type { NextConfig } from 'next';
 
+const dev = process.env.NODE_ENV !== 'production';
+
+/**
+ * The page may only talk to its own origin and Supabase, so nothing on it can
+ * send the on-device data anywhere else. Inline scripts are required by Next's
+ * bootstrap and the pre-paint theme script.
+ */
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co${dev ? ' ws:' : ''}`,
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -17,10 +39,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // Security headers. CSP is intentionally omitted here because Next injects
-        // inline bootstrap scripts; it is applied via middleware with a nonce instead.
         source: '/:path*',
         headers: [
+          { key: 'Content-Security-Policy', value: CSP },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Frame-Options', value: 'DENY' },

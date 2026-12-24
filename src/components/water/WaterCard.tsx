@@ -87,7 +87,7 @@ export function WaterCard({
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-water">
                 <Droplets aria-hidden className="size-[18px]" />
-                <span className="text-[13px] font-semibold uppercase tracking-[0.06em]">Water</span>
+                <span className="text-[14px] font-semibold">Water</span>
               </div>
               <p className="mt-2 tnum">
                 <span className="text-[30px] font-semibold tracking-tight leading-none">

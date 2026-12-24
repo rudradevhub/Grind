@@ -36,7 +36,7 @@ export function JournalCard({ date, readOnly = false }: { date: ISODate; readOnl
 
   return (
     <Card className="p-4 sm:p-5">
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">Gratitude</h2>
+      <h2 className="text-[14px] font-semibold text-ink-2">Gratitude</h2>
       <p className="text-[13px] text-ink-2 mt-1">Three things you are grateful for today.</p>
 
       <div className="mt-3">
@@ -47,7 +47,7 @@ export function JournalCard({ date, readOnly = false }: { date: ISODate; readOnl
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="mt-4 w-full flex items-center justify-between gap-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3 hover:text-ink-2"
+        className="mt-4 w-full flex items-center justify-between gap-2 text-[14px] font-semibold text-ink-2 hover:text-ink"
       >
         <span>Reflection</span>
         <ChevronDown

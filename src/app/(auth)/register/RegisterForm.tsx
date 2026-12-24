@@ -54,7 +54,7 @@ export function RegisterForm() {
       // session. Say so plainly rather than dropping them on a login screen
       // with no explanation.
       if (data.session) {
-        router.replace('/onboarding');
+        router.replace('/');
         router.refresh();
       } else {
         setSentTo(parsed.data.email);

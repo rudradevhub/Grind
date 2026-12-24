@@ -169,7 +169,7 @@ export function TasksScreen() {
               <h2
                 id={`group-${group.key}`}
                 className={cn(
-                  'text-[13px] font-semibold uppercase tracking-[0.06em] mb-2 flex items-center gap-2',
+                  'text-[14px] font-semibold mb-2 flex items-center gap-2',
                   group.key === 'overdue' ? 'text-danger' : 'text-ink-3',
                 )}
               >

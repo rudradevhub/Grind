@@ -34,6 +34,8 @@ export interface HabitDraft {
   schedule: HabitSchedule;
   days_of_week: number[];
   weekly_target: number | null;
+  /** "HH:MM", or empty for no reminder. */
+  reminder: string;
 }
 
 export function draftFrom(habit: Habit): HabitDraft {
@@ -48,6 +50,7 @@ export function draftFrom(habit: Habit): HabitDraft {
     schedule: habit.schedule,
     days_of_week: habit.days_of_week,
     weekly_target: habit.weekly_target,
+    reminder: habit.reminder_on ? (habit.reminder_time?.slice(0, 5) ?? '') : '',
   };
 }
 
@@ -62,6 +65,7 @@ const BLANK: HabitDraft = {
   schedule: 'daily',
   days_of_week: [],
   weekly_target: null,
+  reminder: '',
 };
 
 /**
@@ -151,7 +155,13 @@ export function HabitEditor({
       schedule: draft.schedule,
       days_of_week: draft.schedule === 'days_of_week' ? draft.days_of_week : [],
       weekly_target: draft.schedule === 'weekly' ? draft.weekly_target : null,
+      reminder_time: draft.reminder || null,
+      reminder_on: Boolean(draft.reminder),
     };
+    // Ask for permission at the moment it becomes relevant.
+    if (draft.reminder && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      void Notification.requestPermission();
+    }
 
     if (habit) actions.updateHabit(habit, payload);
     else actions.createHabit(payload);
@@ -402,6 +412,26 @@ export function HabitEditor({
                   : 'Expected every day.'}
             </p>
           </div>
+
+          {/* ---- Reminder ---- */}
+          <Field label="Reminder" hint="Only if it is still open at this time. Leave empty for none.">
+            {({ id }) => (
+              <div className="flex gap-2">
+                <Input
+                  id={id}
+                  type="time"
+                  value={draft.reminder}
+                  onChange={(e) => patch({ reminder: e.target.value })}
+                  className="tnum"
+                />
+                {draft.reminder ? (
+                  <Button variant="ghost" onClick={() => patch({ reminder: '' })}>
+                    Clear
+                  </Button>
+                ) : null}
+              </div>
+            )}
+          </Field>
 
           {/* ---- Pause ---- */}
           {habit ? (

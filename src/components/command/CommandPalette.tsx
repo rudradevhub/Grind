@@ -250,7 +250,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         ) : (
           grouped.map(([group, items]) => (
             <div key={group} className="mb-3 last:mb-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3 px-2 py-1.5">
+              <p className="text-[14px] font-semibold text-ink-2 px-2 py-1.5">
                 {group}
               </p>
               {items.map((item) => {

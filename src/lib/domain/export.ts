@@ -7,6 +7,7 @@
  */
 
 import type { Dataset } from '@/lib/types';
+import { todayISO } from './dates';
 
 export interface ExportBundle {
   format: 'grind-export';
@@ -133,6 +134,6 @@ export function downloadFile(filename: string, contents: string, mime: string): 
 }
 
 export function exportFilename(extension: string, label = 'grind'): string {
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = todayISO();
   return `${label}-${stamp}.${extension}`;
 }

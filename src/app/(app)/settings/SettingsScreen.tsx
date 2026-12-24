@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bell, ChevronRight, Download, LogOut, Monitor, Moon, Sun, TriangleAlert } from 'lucide-react';
+import { Bell, ChevronRight, Monitor, Moon, Sun, TriangleAlert } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -15,28 +15,21 @@ import { useActions } from '@/lib/store/actions';
 import { useToday } from '@/lib/store/hooks';
 import { getSupabase } from '@/lib/supabase/client';
 import { authErrorMessage, emailSchema, passwordSchema } from '@/lib/auth/validation';
-import { clearAllCaches } from '@/lib/store/cache';
+import { DataSection } from '@/components/settings/DataSection';
+import { CloudSection } from '@/components/settings/CloudSection';
+import { notify } from '@/lib/notify';
 import {
   applyMotion,
   applyTheme,
   readTheme,
   type ThemeChoice,
 } from '@/components/system/ThemeScript';
-import {
-  buildExport,
-  downloadFile,
-  exportFilename,
-  habitHistoryCSV,
-  journalCSV,
-  tasksCSV,
-  waterCSV,
-} from '@/lib/domain/export';
 import { addDays } from '@/lib/domain/dates';
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
     <section className="mb-6">
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3 mb-2.5">{title}</h2>
+      <h2 className="text-[14px] font-semibold text-ink-2 mb-2.5">{title}</h2>
       <Card className="p-4 sm:p-5">
         {description ? <p className="text-[13px] text-ink-2 mb-4 leading-relaxed">{description}</p> : null}
         {children}
@@ -46,7 +39,7 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 export function SettingsScreen() {
-  const { data, email, signOut, pending, sync } = useStore();
+  const { data, email, cloud, eraseDevice } = useStore();
   const actions = useActions();
   const toast = useToast();
   const today = useToday();
@@ -56,6 +49,7 @@ export function SettingsScreen() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [eraseOpen, setEraseOpen] = useState(false);
   const [vacationOpen, setVacationOpen] = useState(false);
   const [notifState, setNotifState] = useState<NotificationPermission | 'unsupported'>('default');
 
@@ -78,28 +72,8 @@ export function SettingsScreen() {
     const result = await Notification.requestPermission();
     setNotifState(result);
     if (result === 'granted') {
-      new Notification('Reminders are on', { body: 'You will get a nudge while Grind is open.' });
+      void notify('Reminders are on', 'You will get a nudge while Grind is open.');
     }
-  }
-
-  function exportJSON() {
-    downloadFile(exportFilename('json'), JSON.stringify(buildExport(data), null, 2), 'application/json');
-    toast.success('Export downloaded');
-  }
-
-  function exportCSV(kind: 'habits' | 'water' | 'tasks' | 'journal') {
-    const builders = {
-      habits: habitHistoryCSV,
-      water: waterCSV,
-      tasks: tasksCSV,
-      journal: journalCSV,
-    } as const;
-    const contents = builders[kind](data);
-    if (!contents) {
-      toast.show('Nothing to export yet.');
-      return;
-    }
-    downloadFile(exportFilename('csv', `grind-${kind}`), contents, 'text/csv');
   }
 
   const vacationOn = Boolean(profile?.vacation_until && profile.vacation_until >= today);
@@ -113,10 +87,12 @@ export function SettingsScreen() {
 
   return (
     <div className="mx-auto w-full max-w-[720px] px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8">
-      <PageHeader title="Settings" subtitle={email ?? undefined} />
+      <PageHeader title="Settings" />
 
-      {/* ---- Account ---- */}
-      <Section title="Account">
+      <DataSection />
+      <CloudSection onChangeEmail={() => setEmailOpen(true)} onChangePassword={() => setPasswordOpen(true)} />
+
+      <Section title="You">
         <div className="space-y-4">
           <Field label="Display name" hint="Used in the greeting on your dashboard.">
             {({ id }) => (
@@ -135,20 +111,6 @@ export function SettingsScreen() {
               />
             )}
           </Field>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button variant="secondary" size="sm" onClick={() => setEmailOpen(true)}>
-              Change email
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => setPasswordOpen(true)}>
-              Change password
-            </Button>
-            <div className="grow" />
-            <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-              <LogOut aria-hidden className="size-4" />
-              Sign out
-            </Button>
-          </div>
         </div>
       </Section>
 
@@ -258,7 +220,7 @@ export function SettingsScreen() {
       {/* ---- Notifications ---- */}
       <Section
         title="Notifications"
-        description="Grind can remind you while it is open in a tab or installed on your phone. Reminders that fire when the app is fully closed need a push server, which this build does not include — see the README."
+        description="Set a reminder time on any habit. Grind sends it while the app is open or recently used; it cannot wake a fully closed app."
       >
         {notifState === 'unsupported' ? (
           <p className="text-[14px] text-ink-2">This browser does not support notifications.</p>
@@ -279,59 +241,39 @@ export function SettingsScreen() {
         )}
       </Section>
 
-      {/* ---- Data ---- */}
-      <Section
-        title="Data & privacy"
-        description="Everything you enter belongs to you. Your rows are readable only by your account — that is enforced by the database, not by this app."
-      >
-        <div className="space-y-3">
-          <Button variant="secondary" block onClick={exportJSON}>
-            <Download aria-hidden className="size-4" />
-            Export everything (JSON)
-          </Button>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="ghost" size="sm" onClick={() => exportCSV('habits')}>
-              Habits CSV
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => exportCSV('water')}>
-              Water CSV
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => exportCSV('tasks')}>
-              Tasks CSV
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => exportCSV('journal')}>
-              Journal CSV
-            </Button>
-          </div>
-          <p className="text-[12.5px] text-ink-3 pt-1">
-            {pending > 0
-              ? `${pending} change${pending === 1 ? '' : 's'} waiting to sync.`
-              : sync === 'idle'
-                ? 'Everything is synced.'
-                : 'Sync is catching up.'}
-          </p>
-        </div>
-      </Section>
-
       {/* ---- Danger zone ---- */}
       <section className="mb-6">
-        <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-danger mb-2.5">
+        <h2 className="text-[14px] font-semibold text-danger mb-2.5">
           Danger zone
         </h2>
-        <Card className="p-4 sm:p-5 border-danger/30">
+        <Card className="p-4 sm:p-5 border-danger/30 space-y-4">
           <div className="flex items-start gap-3">
             <TriangleAlert aria-hidden className="size-5 text-danger shrink-0 mt-0.5" />
             <div className="min-w-0">
-              <p className="text-[15px] font-medium">Delete your account</p>
+              <p className="text-[15px] font-medium">Erase this device</p>
               <p className="text-[13px] text-ink-2 mt-1 leading-relaxed">
-                Permanently removes your account and every habit, task, journal entry and log. This
-                cannot be undone. Export your data first if you might want it.
+                Removes all Grind data from this device and signs out. Back up first if you might want it.
+                {cloud !== 'off' ? ' Your cloud account is not touched.' : ''}
               </p>
-              <Button variant="danger" size="sm" className="mt-3" onClick={() => setDeleteOpen(true)}>
-                Delete account
+              <Button variant="secondary" size="sm" className="mt-3 text-danger" onClick={() => setEraseOpen(true)}>
+                Erase this device
               </Button>
             </div>
           </div>
+          {cloud === 'on' ? (
+            <div className="flex items-start gap-3 pt-4 border-t border-line">
+              <TriangleAlert aria-hidden className="size-5 text-danger shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-[15px] font-medium">Delete your account</p>
+                <p className="text-[13px] text-ink-2 mt-1 leading-relaxed">
+                  Permanently removes the account, its cloud copy and this device&apos;s data.
+                </p>
+                <Button variant="danger" size="sm" className="mt-3" onClick={() => setDeleteOpen(true)}>
+                  Delete account
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </Card>
       </section>
 
@@ -340,6 +282,14 @@ export function SettingsScreen() {
       <ChangePasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <ChangeEmailSheet open={emailOpen} onClose={() => setEmailOpen(false)} current={email} />
       <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />
+      <ConfirmSheet
+        open={eraseOpen}
+        onClose={() => setEraseOpen(false)}
+        onConfirm={() => void eraseDevice()}
+        title="Erase everything on this device?"
+        message="Habits, history, tasks and journal on this device will be gone. Without a backup file or cloud backup they cannot be recovered."
+        confirmLabel="Erase"
+      />
       <VacationSheet open={vacationOpen} onClose={() => setVacationOpen(false)} />
     </div>
   );
@@ -472,6 +422,7 @@ function ChangeEmailSheet({
 
 function DeleteAccountSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const toast = useToast();
+  const { eraseDevice } = useStore();
   const [confirmText, setConfirmText] = useState('');
   const [loading, setLoading] = useState(false);
   const [finalOpen, setFinalOpen] = useState(false);
@@ -490,9 +441,7 @@ function DeleteAccountSheet({ open, onClose }: { open: boolean; onClose: () => v
         toast.error(error.message);
         return;
       }
-      clearAllCaches();
-      await getSupabase().auth.signOut();
-      window.location.assign('/login');
+      await eraseDevice();
     } finally {
       setLoading(false);
     }
