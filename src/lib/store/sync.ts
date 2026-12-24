@@ -225,3 +225,29 @@ export function emptyDataset(): Dataset {
   for (const table of SYNC_TABLES) out = setRows(out, table, []);
   return out;
 }
+
+/**
+ * What to upload when taking over data left by an older build, which dropped
+ * refused writes from its queue: everything the server lacks, plus rows edited
+ * here more recently than the server's copy. Newer server rows are left alone.
+ */
+export function planAdoption(local: Dataset, remote: Dataset): { table: SyncTable; row: Row }[] {
+  // Tables without `updated_at` compare as NaN, which is never newer.
+  const newer = (mine: Row, theirs: Row) =>
+    Date.parse(String(mine['updated_at'])) > Date.parse(String(theirs['updated_at']));
+  const keyOf = (table: SyncTable, row: Row) => naturalKey(table, stripOwner(row));
+
+  const plan = planMerge(local, remote).filter(({ table, row }) => {
+    const theirs = rowsOf(remote, table).find((r) => keyOf(table, r) === keyOf(table, row));
+    return !theirs || newer(row, theirs);
+  });
+  // planMerge skips ids the server already has; send those only if edited here since.
+  for (const table of SYNC_TABLES) {
+    const theirs = new Map(rowsOf(remote, table).map((r) => [r.id, r]));
+    for (const mine of rowsOf(local, table)) {
+      const match = theirs.get(mine.id);
+      if (match && newer(mine, match)) plan.push({ table, row: mine });
+    }
+  }
+  return plan;
+}

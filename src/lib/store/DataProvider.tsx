@@ -29,6 +29,7 @@ import {
   hasUserContent,
   isRetryableError,
   nextBatch,
+  planAdoption,
   planMerge,
   replay,
   rowsOf,
@@ -121,6 +122,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const erasedRef = useRef(false);
   /** Writes made while a download is in flight, replayed on top of it. */
   const journalRef = useRef<Mutation[] | null>(null);
+  /** Uploads that finished while a download was in flight and may be missing from it. */
+  const sentRef = useRef<Mutation[] | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const errorHandlers = useRef<Set<(m: string) => void>>(new Set());
 
@@ -195,6 +198,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setSync('syncing');
         try {
           const stored = await send(supabase, batch, acc.id);
+          sentRef.current?.push(...batch);
           commit((s) => {
             const rest = s.queue.filter((m) => !ids.has(m.id));
             let data = s.data;
@@ -254,20 +258,39 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!supabase || !acc || refreshingRef.current) return;
     refreshingRef.current = true;
     try {
-      await flush();
+      // Data from an older build is compared with the server before anything moves.
+      if (!stateRef.current?.meta.needsAdoption) await flush();
       const { data: auth } = await supabase.auth.getSession();
       if (auth.session?.user.id !== acc.id) return;
       journalRef.current = [];
+      sentRef.current = [];
       const remote = await fetchRemote(supabase, acc.id);
       const journal = journalRef.current ?? [];
+      const sent = sentRef.current ?? [];
+      const adopting = Boolean(stateRef.current?.meta.needsAdoption);
       commit((s) => {
+        const adopted: Mutation[] = [];
+        if (s.meta.needsAdoption) {
+          adopted.push(...asUploads(planAdoption(s.data, remote), acc.id));
+          if (s.data.profile?.onboarded_at && !remote.profile?.onboarded_at) {
+            adopted.push(profileUpload(s.data.profile));
+          }
+        }
+        const queue = [...adopted, ...s.queue];
         const merged = replay({ ...remote, profile: remote.profile ?? s.data.profile }, [
           ...s.failed.map((f) => f.mutation),
-          ...s.queue,
+          ...sent,
+          ...queue,
           ...journal,
         ]);
-        return { ...s, data: merged, meta: { ...s.meta, lastSyncedAt: new Date().toISOString() } };
+        return {
+          ...s,
+          data: merged,
+          queue,
+          meta: { ...s.meta, needsAdoption: false, lastSyncedAt: new Date().toISOString() },
+        };
       });
+      if (adopting) await flush();
       if ((stateRef.current?.queue.length ?? 0) === 0) {
         setSync('idle');
         setSyncError(null);
@@ -276,6 +299,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       fail(error);
     } finally {
       journalRef.current = null;
+      sentRef.current = null;
       refreshingRef.current = false;
     }
   }, [commit, fail, flush, liveAccount, supabase]);
@@ -292,19 +316,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const remote = await fetchRemote(supabase, acc.id);
         commit((s) => {
           const local = s.data;
-          const uploads: Mutation[] =
-            choice === 'merge'
-              ? planMerge(local, remote).map(({ table, row }) => ({
-                  id: newId(),
-                  at: Date.now(),
-                  op: 'upsert' as const,
-                  table,
-                  row: { ...row, user_id: acc.id },
-                }))
-              : [];
+          const uploads = choice === 'merge' ? asUploads(planMerge(local, remote), acc.id) : [];
           const mine = local.profile;
           if (choice === 'merge' && mine?.onboarded_at && !remote.profile?.onboarded_at) {
-            uploads.push({ id: newId(), at: Date.now(), op: 'profile', patch: profileSettings(mine) });
+            uploads.push(profileUpload(mine));
           }
           const profile = remote.profile ?? (mine ? { ...mine, id: acc.id } : null);
           return {
@@ -312,7 +327,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             data: replay({ ...remote, profile }, uploads),
             queue: uploads,
             failed: [],
-            meta: { ...s.meta, accountId: acc.id, accountEmail: acc.email },
+            meta: { ...s.meta, accountId: acc.id, accountEmail: acc.email, needsAdoption: false },
           };
         });
         setConflict(null);
@@ -546,16 +561,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const current = stateRef.current;
       if (!current) return 0;
       const owner = current.meta.accountId ?? current.meta.deviceId;
-      const mutations: Mutation[] = planMerge(incoming, current.data).map(({ table, row }) => ({
-        id: newId(),
-        at: Date.now(),
-        op: 'upsert',
-        table,
-        row: { ...row, user_id: owner },
-      }));
+      const mutations = asUploads(planMerge(incoming, current.data), owner);
       const added = mutations.length;
       if (incoming.profile?.onboarded_at && !current.data.profile?.onboarded_at) {
-        mutations.push({ id: newId(), at: Date.now(), op: 'profile', patch: profileSettings(incoming.profile) });
+        mutations.push(profileUpload(incoming.profile));
       }
       apply(mutations);
       return added;
@@ -655,6 +664,20 @@ function Splash({ label }: { label: string | null }) {
 }
 
 /** The profile fields that are the user's choices (not server bookkeeping). */
+function asUploads(plan: { table: SyncTable; row: Row }[], owner: string): Mutation[] {
+  return plan.map(({ table, row }) => ({
+    id: newId(),
+    at: Date.now(),
+    op: 'upsert',
+    table,
+    row: { ...row, user_id: owner },
+  }));
+}
+
+function profileUpload(profile: Profile): Mutation {
+  return { id: newId(), at: Date.now(), op: 'profile', patch: profileSettings(profile) };
+}
+
 function profileSettings(p: Profile): Record<string, unknown> {
   const { display_name, theme, week_starts_on, show_daily_score, reduce_motion, onboarded_at, vacation_until, timezone } = p;
   return { display_name, theme, week_starts_on, show_daily_score, reduce_motion, onboarded_at, vacation_until, timezone };

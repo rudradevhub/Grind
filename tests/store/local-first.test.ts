@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coalesce, type Mutation } from '@/lib/store/outbox';
-import { describeError, isRetryableError, mergeDatasets, nextBatch, planMerge, replay } from '@/lib/store/sync';
+import { describeError, isRetryableError, mergeDatasets, nextBatch, planAdoption, planMerge, replay } from '@/lib/store/sync';
 import { normalizeState, readLegacyState } from '@/lib/store/device';
 import { BackupError, PasswordRequired, createBackup, readBackup } from '@/lib/domain/backup';
 import { dueReminders } from '@/lib/domain/reminders';
@@ -99,6 +99,42 @@ describe('merging two histories', () => {
   });
 });
 
+describe('taking over an older build', () => {
+  it('uploads rows the server never got, and newer local edits', () => {
+    const h = habit({ id: 'h' });
+    const at = (hour: number) => `2026-08-31T0${hour}:00:00.000Z`;
+    const local = dataset({
+      habits: [h],
+      habitEntries: [
+        entry('h', '2026-08-30', { id: 'never-sent' }),
+        entry('h', '2026-08-31', { id: 'local', value: 8, updated_at: at(9) }),
+      ],
+    });
+    const remote = dataset({
+      habits: [h],
+      habitEntries: [entry('h', '2026-08-31', { id: 'server', value: 1, updated_at: at(1) })],
+    });
+    const plan = planAdoption(local, remote);
+    expect(plan.map((p) => [p.row.id, p.row['value']])).toEqual([
+      ['never-sent', 1],
+      ['local', 8],
+    ]);
+  });
+
+  it('leaves newer server rows alone', () => {
+    const at = (hour: number) => `2026-08-31T0${hour}:00:00.000Z`;
+    const local = dataset({
+      habits: [habit({ id: 'h', updated_at: at(1) })],
+      habitEntries: [entry('h', '2026-08-31', { id: 'stale', updated_at: at(1) })],
+    });
+    const remote = dataset({
+      habits: [habit({ id: 'h', updated_at: at(9) })],
+      habitEntries: [entry('h', '2026-08-31', { id: 'server', updated_at: at(9) })],
+    });
+    expect(planAdoption(local, remote)).toEqual([]);
+  });
+});
+
 describe('device storage', () => {
   it('adopts the newest cache left by the previous version', () => {
     const items = new Map([
@@ -114,6 +150,7 @@ describe('device storage', () => {
     } as Storage;
     const state = readLegacyState(storage);
     expect(state?.meta.accountId).toBe('new');
+    expect(state?.meta.needsAdoption).toBe(true);
     expect(state?.data.habits[0]?.id).toBe('kept');
   });
 

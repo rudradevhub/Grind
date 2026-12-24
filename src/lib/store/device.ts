@@ -20,6 +20,11 @@ export interface DeviceMeta {
   accountEmail: string | null;
   lastBackupAt: string | null;
   lastSyncedAt: string | null;
+  /**
+   * Set when this data came from an older build's cache, which can hold rows the
+   * server never received. The first sync uploads them before anything is replaced.
+   */
+  needsAdoption?: boolean;
 }
 
 export interface DeviceState {
@@ -114,7 +119,7 @@ export function readLegacyState(storage: Storage): DeviceState | null {
   return normalizeState({
     data: best.data,
     queue,
-    meta: { deviceId: best.userId, accountId: best.userId, accountEmail: null, lastBackupAt: null, lastSyncedAt: null },
+    meta: { deviceId: best.userId, accountId: best.userId, accountEmail: null, lastBackupAt: null, lastSyncedAt: null, needsAdoption: true },
   });
 }
 
