@@ -36,8 +36,16 @@ async function copyKeys(): Promise<string[]> {
   return keys.filter((k): k is string => typeof k === 'string' && k.startsWith(PREFIX));
 }
 
+// The copy being written, so a screen that opens meanwhile does not list without it.
+let pending: Promise<void> = Promise.resolve();
+
 /** At most one a day, unless something is about to replace the data. */
-export async function keepCopy(data: Dataset, { evenIfTakenToday = false } = {}): Promise<void> {
+export function keepCopy(data: Dataset, { evenIfTakenToday = false } = {}): Promise<void> {
+  pending = pending.then(() => write(data, evenIfTakenToday));
+  return pending;
+}
+
+async function write(data: Dataset, evenIfTakenToday: boolean): Promise<void> {
   // An empty dataset must never push a good copy out.
   if (!hasUserContent(data)) return;
   try {
@@ -53,6 +61,7 @@ export async function keepCopy(data: Dataset, { evenIfTakenToday = false } = {})
 
 /** Newest first. */
 export async function listCopies(): Promise<Copy[]> {
+  await pending;
   try {
     const keys = await copyKeys();
     const copies = await Promise.all(
