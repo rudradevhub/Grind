@@ -14,6 +14,7 @@ import { QuickAdd } from '@/components/command/QuickAdd';
 import { CommandPalette } from '@/components/command/CommandPalette';
 import { ConflictSheet } from '@/components/system/ConflictSheet';
 import { useReminders } from '@/components/system/useReminders';
+import { useAutoBackup } from '@/components/system/useAutoBackup';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -29,6 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => onWriteError((message) => toast.error(message)), [onWriteError, toast]);
 
   useReminders();
+  useAutoBackup();
 
   // Send a brand-new account through onboarding before it sees an empty dashboard.
   const needsOnboarding = Boolean(store.data.profile && !store.data.profile.onboarded_at);

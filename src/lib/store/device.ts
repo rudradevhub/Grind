@@ -140,7 +140,7 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-function idb<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+export function idb<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return openDb().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
@@ -210,7 +210,8 @@ export async function eraseState(): Promise<void> {
   pending = null;
   await writing;
   try {
-    await idb('readwrite', (s) => s.delete(KEY));
+    // Clears the earlier copies and the chosen backup file along with the data.
+    await idb('readwrite', (s) => s.clear());
   } catch {
     /* ignore */
   }

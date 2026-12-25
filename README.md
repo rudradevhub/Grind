@@ -76,7 +76,8 @@ Being honest about this matters more than a longer feature list.
 ### Implemented
 
 Use with no account · data stored on the device · backup file with optional
-password encryption, and restore · optional cloud backup and cross-device sync ·
+password encryption, and restore · daily copies on
+the device · a self-updating backup file in desktop Chrome and Edge · optional cloud backup and cross-device sync ·
 onboarding · habits (all kinds and schedules) with reminder times · rest days ·
 vacation mode · pause/archive · water tracker · tasks with categories, subtasks
 and recurrence · goals · journal and gratitude · focus timer · reading tracker ·
@@ -544,7 +545,8 @@ The foundation is built for these, none are implemented:
   data. Nothing needs restructuring.
 - **AI weekly summaries** over the same `weeklyReview()` output the review page
   already computes.
-- **Automatic scheduled backups** to a folder or cloud drive the user picks.
+- **Automatic backup on phones**, which browsers do not reliably allow. It needs
+  a native wrapper.
 - **App lock** (PIN or biometrics) with encryption of the on-device data.
 
 ---

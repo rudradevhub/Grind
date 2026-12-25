@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useStore } from '@/lib/store/DataProvider';
 import { useInstall } from '@/components/system/install';
 import { useRestore } from '@/components/system/useRestore';
+import { AutoBackup, EarlierCopies } from './BackupExtras';
 import { createBackup } from '@/lib/domain/backup';
 import { downloadFile, exportFilename, habitHistoryCSV, journalCSV, tasksCSV, waterCSV } from '@/lib/domain/export';
 import { daysBetween, todayISO, toISODate } from '@/lib/domain/dates';
@@ -120,6 +121,9 @@ export function DataSection() {
             </Button>
           </div>
         </div>
+
+        <AutoBackup />
+        <EarlierCopies />
 
         <div className="pt-3 border-t border-line">
           <p className="text-[12.5px] text-ink-3 mb-1.5">Spreadsheet export</p>

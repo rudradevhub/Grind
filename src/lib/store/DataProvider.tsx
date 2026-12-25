@@ -23,6 +23,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { SYNC_TABLES, type Dataset, type Profile, type SyncTable } from '@/lib/types';
 import { applyDelete, applyUpsert } from './apply';
 import { coalesce, type Mutation } from './outbox';
+import { keepCopy } from './history';
 import {
   describeError,
   emptyDataset,
@@ -314,6 +315,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setSync('syncing');
       try {
         const remote = await fetchRemote(supabase, acc.id);
+        const before = stateRef.current?.data;
+        if (before) await keepCopy(before, { evenIfTakenToday: true });
         commit((s) => {
           const local = s.data;
           const uploads = choice === 'merge' ? asUploads(planMerge(local, remote), acc.id) : [];
@@ -375,6 +378,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const loaded = await loadState();
       if (cancelled) return;
       stateRef.current = loaded;
+      void keepCopy(loaded.data);
       // A signed-in browser on an empty device is restoring, not onboarding.
       if (
         supabase &&
@@ -449,7 +453,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       else setSync('offline');
     };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState !== 'visible') return;
+      // An app left open for days still gets its daily copy, before any download.
+      const data = stateRef.current?.data;
+      void (data ? keepCopy(data) : Promise.resolve()).then(refresh);
     };
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
